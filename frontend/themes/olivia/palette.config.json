@@ -1,0 +1,70 @@
+{
+  "modeStrategy": "light-and-dark",
+  "families": [
+    {
+      "id": "accent",
+      "name": "Accent",
+      "seed": "#1f4d3a",
+      "anchors": [
+        {
+          "mode": "light",
+          "stop": 30,
+          "color": "#1f4d3a",
+          "policy": "exact"
+        }
+      ]
+    },
+    {
+      "id": "neutral",
+      "name": "Neutral",
+      "seed": "#78736a",
+      "kind": "neutral",
+      "anchors": [
+        {
+          "mode": "light",
+          "stop": 50,
+          "color": "#78736a",
+          "policy": "exact"
+        },
+        {
+          "mode": "dark",
+          "stop": 50,
+          "color": "#78736a",
+          "policy": "exact"
+        }
+      ]
+    },
+    {
+      "id": "success",
+      "name": "Success",
+      "seed": "#3f8f4e",
+      "anchors": [
+        {
+          "mode": "light",
+          "stop": 50,
+          "color": "#3f8f4e",
+          "policy": "exact"
+        },
+        {
+          "mode": "dark",
+          "stop": 50,
+          "color": "#3f8f4e",
+          "policy": "exact"
+        }
+      ]
+    },
+    {
+      "id": "info",
+      "name": "Info",
+      "seed": "#2f6f73",
+      "anchors": [
+        {
+          "mode": "light",
+          "stop": 40,
+          "color": "#2f6f73",
+          "policy": "exact"
+        }
+      ]
+    }
+  ]
+}

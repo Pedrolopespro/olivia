@@ -1,0 +1,73 @@
+{
+  "name": "olivia",
+  "like": "neutral",
+  "mode": "light-only",
+  "settings": [
+    {
+      "thing": "accent",
+      "value": "#1f4d3a",
+      "source": "dial"
+    },
+    {
+      "thing": "neutral",
+      "value": "#78736a",
+      "source": "dial"
+    },
+    {
+      "thing": "success",
+      "value": "#3f8f4e",
+      "source": "dial"
+    },
+    {
+      "thing": "corners",
+      "value": "round",
+      "source": "dial"
+    },
+    {
+      "thing": "font",
+      "value": "manrope",
+      "source": "dial"
+    },
+    {
+      "thing": "--color-background-body",
+      "value": "#f4f2eb",
+      "source": "token",
+      "mode": "light"
+    },
+    {
+      "thing": "info",
+      "value": "#2f6f73",
+      "source": "dial"
+    },
+    {
+      "thing": "type",
+      "value": "editorial",
+      "source": "dial"
+    },
+    {
+      "thing": "--color-background-surface",
+      "value": "#f8f6f0",
+      "source": "token"
+    },
+    {
+      "thing": "font",
+      "value": "\"Newsreader\", Georgia, serif",
+      "source": "dial",
+      "on": "heading"
+    },
+    {
+      "thing": "headings",
+      "value": "medium",
+      "source": "dial",
+      "axis": "weight"
+    },
+    {
+      "thing": "headings",
+      "value": "tight",
+      "source": "dial",
+      "axis": "tracking"
+    }
+  ],
+  "lifted": [],
+  "palette": "9abdb08d0c517b4fb53ed58bef67faeb70f97eff2d434c5f3ca304cf22c6dc47"
+}
