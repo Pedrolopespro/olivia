@@ -24,6 +24,7 @@ import Acompanhamento from './pages/Acompanhamento';
 import Investidores from './pages/Investidores';
 import Investidor from './pages/Investidor';
 import Projeto from './pages/Projeto';
+import Financeiro from './pages/Financeiro';
 
 type Item = {caminho: string; rotulo: string; icone: any; etapa: string; descricao: string; admin?: boolean};
 
@@ -118,12 +119,13 @@ export default function App() {
           <Route path="/investidores" element={<Investidores />} />
           <Route path="/investidores/:id" element={<Investidor />} />
           <Route path="/investidores/projeto/:id" element={<Projeto />} />
+          <Route path="/financeiro" element={admin ? <Financeiro /> : <Navigate to="/" replace />} />
           <Route path="/editais" element={<Editais />} />
           <Route path="/editais/recebidos/:id" element={<Recebido />} />
           <Route path="/editais/p/:id" element={<Participacao />} />
           <Route path="/clientes" element={<Clientes />} />
           <Route path="/clientes/:id" element={<Cliente />} />
-          {[...OPERACAO, ...ADMIN].filter((i) => !['/', '/editais', '/clientes', '/acompanhamento', '/investidores'].includes(i.caminho)).map((i) => (
+          {[...OPERACAO, ...ADMIN].filter((i) => !['/', '/editais', '/clientes', '/acompanhamento', '/investidores', '/financeiro'].includes(i.caminho)).map((i) => (
             <Route key={i.caminho} path={i.caminho}
               element={i.admin && !admin ? <Navigate to="/" replace /> : <EmConstrucao titulo={i.rotulo} etapa={i.etapa} descricao={i.descricao} />} />
           ))}
