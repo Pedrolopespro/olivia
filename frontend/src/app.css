@@ -1,0 +1,7 @@
+html, body, #root { height: 100%; }
+body { background: var(--color-background-body); }
+.olivia-marca { display: flex; align-items: center; gap: 10px; }
+.olivia-marca img { width: 28px; height: 28px; }
+.olivia-pagina { max-width: 1180px; margin: 0 auto; width: 100%; }
+.olivia-assistente { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 20; }
+@media print { .olivia-assistente { display: none; } }
