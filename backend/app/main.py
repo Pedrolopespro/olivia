@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import acompanhamento, auth, clientes, db, editais, ficha, financeiro, investidores
+from . import acompanhamento, assistente, auth, clientes, db, editais, ficha, financeiro, investidores
 from .auth import exige_admin, ip_de, usuario_atual
 
 STATIC = os.environ.get("STATIC_DIR", "/app/static")
@@ -25,6 +25,7 @@ app.include_router(ficha.router)     # E2: ficha da participação
 app.include_router(acompanhamento.router)  # E3: visão geral, agenda, kanban, relatórios
 app.include_router(investidores.router)    # E4: investidores e aportes
 app.include_router(financeiro.router)      # E5: financeiro (só administrador)
+app.include_router(assistente.router)      # E6: Pergunte à Olivia (só consulta)
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; "

@@ -30,3 +30,7 @@ body { background: var(--color-background-body); }
 #olivia-relatorio th, #olivia-relatorio td { text-align: left; border-bottom: 1px solid var(--color-border); padding: 5px 6px; vertical-align: top; }
 #olivia-relatorio h1 { font-size: 20px; margin: 0 0 6px; } #olivia-relatorio h2 { font-size: 16px; margin: 14px 0 6px; }
 #olivia-relatorio .rodape { margin-top: 18px; font-size: 12px; color: var(--color-text-secondary); }
+.olivia-painel-assistente { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: min(440px, calc(100vw - 32px)); max-height: 78dvh; z-index: 30; display: flex; }
+.olivia-painel-assistente > * { max-height: 78dvh; overflow: auto; }
+.olivia-respostas { display: grid; gap: 4px; }
+@media print { .olivia-painel-assistente { display: none; } }

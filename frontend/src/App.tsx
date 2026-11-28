@@ -6,7 +6,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Center} from '@astryxdesign/core/Center';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {
-  Banknote, CalendarClock, FileText, LayoutDashboard, LogOut, MessageCircleQuestion, Settings, UserRound, Users, Wallet,
+  Banknote, CalendarClock, FileText, LayoutDashboard, LogOut, Settings, UserRound, Users, Wallet,
 } from 'lucide-react';
 import {api, type Usuario} from './api';
 import Login from './pages/Login';
@@ -25,6 +25,7 @@ import Investidores from './pages/Investidores';
 import Investidor from './pages/Investidor';
 import Projeto from './pages/Projeto';
 import Financeiro from './pages/Financeiro';
+import Assistente from './Assistente';
 
 type Item = {caminho: string; rotulo: string; icone: any; etapa: string; descricao: string; admin?: boolean};
 
@@ -134,10 +135,7 @@ export default function App() {
           <Route path="*" element={<EmConstrucao titulo="Página não encontrada" etapa="" descricao="Use o menu ao lado para voltar." />} />
         </Routes>
       </div>
-      <div className="olivia-assistente">
-        <Button label="Pergunte à Olivia" variant="primary" icon={<MessageCircleQuestion size={16} />}
-          onClick={() => alert('O assistente chega na etapa E6, depois que os dados estiverem no sistema.')} />
-      </div>
+      <Assistente admin={admin} />
     </AppShell>
   );
 }
