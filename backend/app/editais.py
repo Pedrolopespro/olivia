@@ -99,6 +99,10 @@ def sincronizar():
     avisos = _ler(os.path.join(IA_JOBS, "_avisos.json"), {}) or {}
     n = 0
     with db.conn() as c:
+        # várias análises da MESMA pasta do Drive (ex.: testes, reprocessamentos antigos) viram UM recebimento:
+        # vale só a análise mais relevante (rascunho com painel > rascunho > em andamento > erro), a mais recente no empate.
+        prioridade = {"rascunho": 0, "rodando": 1, "fila": 1, "pausado_limite": 1, "ok": 2, "erro": 3}
+        escolhidos = {}
         for job in sorted(os.listdir(IA_JOBS)):
             d = os.path.join(IA_JOBS, job)
             if job.startswith("_") or not JOB_RE.match(job) or not os.path.isdir(d):
@@ -106,6 +110,14 @@ def sincronizar():
             est = _ler(os.path.join(d, "estado.json"), {}) or {}
             if est.get("status") not in ESTADO_ROBO:
                 continue
+            chave_origem = f"drive:{est['drive_pasta_id']}" if est.get("drive_pasta_id") else f"robo:{job}"
+            tem_painel = os.path.isfile(os.path.join(d, "saida", "painel.json"))
+            nota = (prioridade.get(est["status"], 9) - (0.5 if tem_painel else 0), "" if not est.get("atualizado_em") else est["atualizado_em"])
+            atual = escolhidos.get(chave_origem)
+            if atual is None or (nota[0], -_ordem_data(nota[1])) < (atual[0][0], -_ordem_data(atual[0][1])):
+                escolhidos[chave_origem] = (nota, job, est)
+        for _, job, est in escolhidos.values():
+            d = os.path.join(IA_JOBS, job)
             painel = _ler(os.path.join(d, "saida", "painel.json"))
             estado = ESTADO_ROBO[est["status"]]
             if estado == "Pronto para revisão" and not painel:
@@ -142,6 +154,13 @@ def sincronizar():
             if r["novo"]:
                 db.historico(c, None, "recebimento", origem, "recebido", origem="robo", depois={"estado": estado, "job": job})
     return {"lidos": n}
+
+
+def _ordem_data(s):
+    try:
+        return datetime.fromisoformat(str(s)).timestamp()
+    except ValueError:
+        return 0
 
 
 def painel_do(job):

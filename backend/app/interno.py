@@ -38,7 +38,11 @@ def avisos(request: Request):
     out = []
     with db.conn() as c:
         for r in c.execute("select * from recebimentos where excluido_em is null and not arquivado and estado in ('Pronto para revisão','Aguardando correção') "
-                           "and aviso_whatsapp in ('Pendente','Reenvio pedido','Falhou') order by atualizado_em").fetchall():
+                           "and aviso_whatsapp in ('Pendente','Reenvio pedido','Falhou') "
+                           # trava: não repete o aviso se já foi enviado depois da última mudança do lote (salvo pedido explícito de reenvio)
+                           "and (aviso_whatsapp='Reenvio pedido' or not exists (select 1 from historico h where h.entidade='recebimento' "
+                           "and h.entidade_id=recebimentos.id::text and h.acao='aviso_whatsapp_enviado' and h.em > recebimentos.atualizado_em)) "
+                           "order by atualizado_em").fetchall():
             i = r["identificacao"] or {}
             sess = None
             if i.get("sessao_em"):
@@ -49,7 +53,7 @@ def avisos(request: Request):
             nome = f"{i.get('modalidade') or 'Edital'} {i.get('numero') or ''}".strip()
             if r["estado"] == "Pronto para revisão":
                 texto = (f"📥 *Edital pronto para revisão*\n{nome} · {i.get('orgao') or 'órgão a confirmar'}\n{i.get('objeto_curto') or i.get('objeto') or ''}\n"
-                         f"Sessão: {_dh(sess)}\n\nRevisar e vincular: {SITE}/editais/recebidos/{r['id']}")
+                         f"Sessão: {_dh(sess)}\n\nRevisar e vincular ao cliente: {SITE}/editais/recebidos/{r['id']}?vincular=1")
             else:
                 texto = (f"⚠️ *Edital com problema no processamento*\n{nome or (r['arquivos'] or ['lote'])[0]}\nMotivo: {(r['erro'] or 'ver na fila')[:300]}\n\n"
                          f"Abrir: {SITE}/editais/recebidos/{r['id']}")

@@ -11,7 +11,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {Pagination} from '@astryxdesign/core/Pagination';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
-import {Table} from '@astryxdesign/core/Table';
+import {Table, pixel, proportional} from '@astryxdesign/core/Table';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
@@ -188,7 +188,10 @@ function Recebidos({dados, navegar, acao, confirmar}: any) {
               <HStack gap={2} wrap="wrap"><Situacao s={r.estado} arquivado={r.arquivado} />
                 {r.vinculos?.length ? <Text type="supporting">Vinculado a {r.vinculos.map((v: any) => v.cliente).join(', ')}</Text> : null}</HStack>
               <Text type="supporting">WhatsApp: {r.aviso_whatsapp}</Text>
-              <Button label="Revisar" variant="primary" onClick={() => navegar(`/editais/recebidos/${r.id}`)} />
+              <HStack gap={2} wrap="wrap">
+                {r.estado === 'Pronto para revisão' && !r.arquivado && <Button label="Vincular ao cliente" variant="primary" onClick={() => navegar(`/editais/recebidos/${r.id}?vincular=1`)} />}
+                <Button label="Revisar" onClick={() => navegar(`/editais/recebidos/${r.id}`)} />
+              </HStack>
             </VStack>
           </Card>
         ))}
@@ -200,7 +203,7 @@ function Recebidos({dados, navegar, acao, confirmar}: any) {
       <Text type="supporting">{dados.total} recebimento(s)</Text>
       <Card padding={0}>
         <Table<any> data={dados.itens} idKey="id" hasHover verticalAlign="top" columns={[
-          {key: 'edital', header: 'Edital', renderCell: (r: any) => (
+          {key: 'edital', header: 'Edital', width: proportional(2), renderCell: (r: any) => (
             <VStack gap={0}>
               <Text weight="semibold">{r.identificacao.modalidade || 'Modalidade a confirmar'} {r.identificacao.numero || ''}</Text>
               <Text type="supporting">{r.identificacao.orgao || 'Órgão a confirmar'}</Text>
@@ -214,9 +217,10 @@ function Recebidos({dados, navegar, acao, confirmar}: any) {
                 : r.edital_id ? <Text type="supporting">Edital conferido, sem empresa</Text> : null}
             </VStack>)},
           {key: 'aviso', header: 'WhatsApp', renderCell: (r: any) => <Text type="supporting">{r.aviso_whatsapp}</Text>},
-          {key: 'acoes', header: 'Ações', renderCell: (r: any) => (
+          {key: 'acoes', header: 'Ações', width: pixel(300), renderCell: (r: any) => (
             <HStack gap={1}>
-              <Button label="Revisar" size="sm" variant="primary" onClick={() => navegar(`/editais/recebidos/${r.id}`)} />
+              {r.estado === 'Pronto para revisão' && !r.arquivado && <Button label="Vincular ao cliente" size="sm" variant="primary" onClick={() => navegar(`/editais/recebidos/${r.id}?vincular=1`)} />}
+              <Button label="Revisar" size="sm" onClick={() => navegar(`/editais/recebidos/${r.id}`)} />
               <MoreMenu label="Ações" size="sm" alignment="end" items={[
                 {label: r.arquivado ? 'Restaurar' : 'Arquivar', onClick: () => acao('POST', `/api/recebidos/${r.id}/${r.arquivado ? 'restaurar' : 'arquivar'}`,
                   r.arquivado ? 'Recebimento restaurado.' : 'Recebimento arquivado. As participações já criadas continuam.')},

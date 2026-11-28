@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {useNavigate, useParams} from 'react-router-dom';
+import {useNavigate, useParams, useSearchParams} from 'react-router-dom';
 import {HStack, VStack} from '@astryxdesign/core/Layout';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {Button} from '@astryxdesign/core/Button';
@@ -19,7 +19,8 @@ export default function Recebido() {
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState<{t: 'success' | 'info' | 'error'; m: string} | null>(null);
   const [clientes, setClientes] = useState<{value: string; label: string}[]>([]);
-  const [vincular, setVincular] = useState<{etapa: 'escolher' | 'confirmar'; cliente: string} | null>(null);
+  const [vincular, setVincular] = useState<{etapa: 'identidade' | 'escolher' | 'confirmar'; cliente: string; decisao: string; edital_id: string} | null>(null);
+  const [qs, setQs] = useSearchParams();
   const [ocupado, setOcupado] = useState(false);
   const {confirmar, caixa} = useConfirmar();
 
@@ -28,6 +29,15 @@ export default function Recebido() {
     carregar();
     api('GET', '/api/clientes').then((x) => setClientes(x.itens.map((c: any) => ({value: c.id, label: c.nome})))).catch(() => null);
   }, [id]);
+
+  const sugestao = (rr: any) => {
+    const forte = (rr?.candidatos || []).find((c: any) => /^mesmo órgão|^provavelmente/.test(c.motivo));
+    return forte ? {decisao: 'nova_versao', edital_id: forte.id} : {decisao: 'novo_edital', edital_id: ''};
+  };
+  const abrirVinculo = (rr: any = r) => setVincular({etapa: rr.edital_id ? 'escolher' : 'identidade', cliente: '', ...sugestao(rr)});
+  useEffect(() => {
+    if (r && qs.get('vincular') === '1' && r.estado === 'Pronto para revisão' && !r.arquivado && !vincular) { abrirVinculo(r); setQs({}, {replace: true}); }
+  }, [r]);
 
   if (erro) return <Banner status="error" title={erro} container="card"><Button label="Abrir Recebidos" href="/editais?modo=recebidos" /></Banner>;
   if (!r) return <VStack padding={8} hAlign="center"><Spinner label="Carregando" /></VStack>;
@@ -80,13 +90,16 @@ export default function Recebido() {
 
       <Card padding={6}>
         <VStack gap={4} hAlign="stretch">
-          <Heading level={2}>Encaminhamento</Heading>
+          <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
+            <Heading level={2}>Encaminhamento</Heading>
+            {pronto && <Button label={r.vinculos?.length ? 'Vincular a outra empresa' : 'Vincular ao cliente'} variant="primary" onClick={() => abrirVinculo()} />}
+          </HStack>
           {!pronto && r.estado !== 'Pronto para revisão' && (
             <Banner status="info" title={r.estado === 'Aguardando correção' ? 'Corrija os arquivos no Drive e peça o reprocessamento.' : 'O robô ainda está processando este lote.'} container="card" />
           )}
           {pronto && !r.edital_id && (
             <VStack gap={3} hAlign="stretch">
-              <Text weight="semibold">1. É um edital novo ou uma nova versão de um edital já registrado?</Text>
+              <Text weight="semibold">Antes de vincular, o sistema confere se é um edital novo ou uma nova versão de um já registrado. Você pode decidir aqui ou direto no botão “Vincular ao cliente”.</Text>
               {r.candidatos.length === 0 && <Text type="supporting">Nenhum edital parecido foi encontrado.</Text>}
               {r.candidatos.map((c: any) => (
                 <Card key={c.id} variant="muted" padding={4}>
@@ -128,8 +141,8 @@ export default function Recebido() {
                 </VStack>
               )}
               <HStack gap={2} wrap="wrap">
-                <Button label={r.vinculos?.length ? 'Vincular a outra empresa' : '2. Selecionar cliente e avançar'} variant="primary"
-                  isDisabled={r.arquivado} onClick={() => setVincular({etapa: 'escolher', cliente: ''})} />
+                <Button label={r.vinculos?.length ? 'Vincular a outra empresa' : 'Vincular ao cliente'} variant="primary"
+                  isDisabled={r.arquivado} onClick={() => abrirVinculo()} />
               </HStack>
             </VStack>
           )}
@@ -154,31 +167,60 @@ export default function Recebido() {
       )}
 
       <Dialog isOpen={vincular !== null} onOpenChange={(a) => { if (!a) setVincular(null); }}>
-        <DialogHeader title={vincular?.etapa === 'confirmar' ? 'Confirmar vínculo' : 'Vincular edital a um cliente'} onOpenChange={(a) => { if (!a) setVincular(null); }} />
+        <DialogHeader title={vincular?.etapa === 'confirmar' ? 'Confirmar vínculo' : vincular?.etapa === 'identidade' ? 'Vincular ao cliente · 1. Identificar o edital' : 'Vincular ao cliente · escolher a empresa'}
+          onOpenChange={(a) => { if (!a) setVincular(null); }} />
         {vincular && (
           <VStack gap={4} padding={6} hAlign="stretch">
             <Text>{ide.modalidade} {ide.numero} · {ide.orgao}</Text>
-            {vincular.etapa === 'escolher' ? (
+            {vincular.etapa === 'identidade' && (
+              <>
+                <Selector label="Este edital é" value={vincular.decisao === 'nova_versao' ? vincular.edital_id : 'novo'}
+                  options={[{value: 'novo', label: 'Edital novo (primeira vez no sistema)'},
+                    ...r.candidatos.map((c: any) => ({value: c.id, label: `Nova versão de ${c.modalidade} ${c.numero} · ${c.orgao}`, description: c.motivo}))]}
+                  onChange={(v) => setVincular({...vincular, decisao: v === 'novo' ? 'novo_edital' : 'nova_versao', edital_id: v === 'novo' ? '' : v})} />
+                {vincular.decisao === 'nova_versao' && (() => {
+                  const c = r.candidatos.find((x: any) => x.id === vincular.edital_id);
+                  return c?.mudancas?.length ? <Banner status="warning" container="card" title="O que muda no edital registrado"
+                    description={c.mudancas.map((m: any) => `${m.campo}: ${fmtCampo(m.campo, m.antes)} → ${fmtCampo(m.campo, m.depois)}`).join(' · ')} />
+                    : <Text type="supporting">Sem diferença em abertura, valor ou objeto.</Text>;
+                })()}
+                {vincular.decisao === 'novo_edital' && r.candidatos.some((c: any) => /^mesmo órgão|^provavelmente/.test(c.motivo)) &&
+                  <Banner status="warning" container="card" title="Existe um edital muito parecido já registrado. Só escolha “novo” se for outro processo." />}
+                <HStack gap={2} hAlign="end">
+                  <Button label="Cancelar" onClick={() => setVincular(null)} />
+                  <Button label="Avançar: escolher a empresa" variant="primary" onClick={() => setVincular({...vincular, etapa: 'escolher'})} />
+                </HStack>
+              </>
+            )}
+            {vincular.etapa === 'escolher' && (
               <>
                 <Selector label="Cliente" value={vincular.cliente} hasSearch placeholder="Selecionar empresa" options={clientes}
                   onChange={(v) => setVincular({...vincular, cliente: v})} />
+                {clientes.length === 0 && <Text type="supporting">Nenhuma empresa cadastrada. Cadastre em Clientes.</Text>}
                 <HStack gap={2} hAlign="end">
+                  {!r.edital_id && <Button label="Voltar" onClick={() => setVincular({...vincular, etapa: 'identidade'})} />}
                   <Button label="Cancelar" onClick={() => setVincular(null)} />
                   <Button label="Avançar para confirmação" variant="primary" isDisabled={!vincular.cliente} onClick={() => setVincular({...vincular, etapa: 'confirmar'})} />
                 </HStack>
               </>
-            ) : (
+            )}
+            {vincular.etapa === 'confirmar' && (
               <>
                 <Banner status="info" container="card" title={`${ide.numero} · ${nomeCliente}`}
-                  description="A participação fica pronta para análise. A decisão de disputar é feita depois, na análise." />
+                  description={`${!r.edital_id ? (vincular.decisao === 'nova_versao' ? 'Registra como nova versão do edital existente e ' : 'Registra o edital novo e ') : ''}cria a participação pronta para análise. A decisão de disputar é feita depois, na análise.`} />
                 <HStack gap={2} hAlign="end">
                   <Button label="Voltar" onClick={() => setVincular({...vincular, etapa: 'escolher'})} />
                   <Button label="Aprovar e vincular" variant="primary" isLoading={ocupado} onClick={async () => {
                     setOcupado(true);
                     try {
+                      if (!r.edital_id) {
+                        const exato = r.candidatos.some((c: any) => c.motivo.startsWith('mesmo órgão'));
+                        await api('POST', `/api/recebidos/${id}/conferir`, {decisao: vincular.decisao, edital_id: vincular.edital_id || undefined,
+                          forcar: vincular.decisao === 'novo_edital' && exato});
+                      }
                       const x = await api('POST', `/api/recebidos/${id}/vincular`, {cliente_id: vincular.cliente});
                       navegar(`/editais/p/${x.participacao_id}`, {state: {aviso: x.criada ? `Edital vinculado a ${nomeCliente}. A decisão de disputar fica na análise.` : `${nomeCliente} já tinha este edital: abrimos a participação existente.`}});
-                    } catch (e: any) { setAviso({t: 'error', m: e.message}); setVincular(null); } finally { setOcupado(false); }
+                    } catch (e: any) { setAviso({t: 'error', m: e.message}); setVincular(null); carregar(); } finally { setOcupado(false); }
                   }} />
                 </HStack>
               </>
