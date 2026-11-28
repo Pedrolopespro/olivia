@@ -18,6 +18,12 @@ import Recebido from './pages/Recebido';
 import Participacao from './pages/Participacao';
 import Clientes from './pages/Clientes';
 import Cliente from './pages/Cliente';
+import VisaoGeral from './pages/VisaoGeral';
+import Pendencias from './pages/Pendencias';
+import Acompanhamento from './pages/Acompanhamento';
+import Investidores from './pages/Investidores';
+import Investidor from './pages/Investidor';
+import Projeto from './pages/Projeto';
 
 type Item = {caminho: string; rotulo: string; icone: any; etapa: string; descricao: string; admin?: boolean};
 
@@ -106,12 +112,18 @@ export default function App() {
     <AppShell sideNav={menu} contentPadding={6} height="fill">
       <div className="olivia-pagina">
         <Routes>
+          <Route path="/" element={<VisaoGeral />} />
+          <Route path="/pendencias" element={<Pendencias />} />
+          <Route path="/acompanhamento" element={<Acompanhamento />} />
+          <Route path="/investidores" element={<Investidores />} />
+          <Route path="/investidores/:id" element={<Investidor />} />
+          <Route path="/investidores/projeto/:id" element={<Projeto />} />
           <Route path="/editais" element={<Editais />} />
           <Route path="/editais/recebidos/:id" element={<Recebido />} />
           <Route path="/editais/p/:id" element={<Participacao />} />
           <Route path="/clientes" element={<Clientes />} />
           <Route path="/clientes/:id" element={<Cliente />} />
-          {[...OPERACAO, ...ADMIN].filter((i) => !['/editais', '/clientes'].includes(i.caminho)).map((i) => (
+          {[...OPERACAO, ...ADMIN].filter((i) => !['/', '/editais', '/clientes', '/acompanhamento', '/investidores'].includes(i.caminho)).map((i) => (
             <Route key={i.caminho} path={i.caminho}
               element={i.admin && !admin ? <Navigate to="/" replace /> : <EmConstrucao titulo={i.rotulo} etapa={i.etapa} descricao={i.descricao} />} />
           ))}

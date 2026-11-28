@@ -93,3 +93,29 @@ export function useEstreito(px = 760) {
   }, [consulta]);
   return estreito;
 }
+
+/** Abre uma janela só com o conteúdo e chama a impressão do navegador ("Salvar como PDF"). */
+export function imprimirElemento(id: string, titulo = 'Documento') {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const w = window.open('', '_blank');
+  if (!w) { window.print(); return; }
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]!));
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>
+body{font:13.5px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;margin:40px;color:#111}h1,h2,h3{margin:14px 0 6px}h1{font-size:22px}h2{font-size:17px}h3{font-size:15px}
+table{width:100%;border-collapse:collapse;margin:8px 0}th,td{text-align:left;border-bottom:1px solid #ccc;padding:5px 6px;vertical-align:top}
+.olivia-pre{white-space:pre-wrap}.rodape{margin-top:28px;color:#555;font-size:11.5px;border-top:1px solid #ccc;padding-top:8px}</style></head><body>${el.innerHTML}</body></html>`);
+  w.document.close();
+  w.focus();
+  w.print();
+}
+
+/** Barra clicável (gráfico simples e acessível): leva ao filtro ou registro de origem. */
+export function BarraClicavel({rotulo, valor, max, aoClicar}: {rotulo: string; valor: number; max: number; aoClicar: () => void}) {
+  return (
+    <button type="button" className="olivia-barra-btn" onClick={aoClicar} aria-label={`${rotulo}: ${valor}`}>
+      <span className="r">{rotulo}</span><strong>{valor}</strong>
+      <span className="t"><i style={{width: `${max ? (100 * valor) / max : 0}%`}} /></span>
+    </button>
+  );
+}

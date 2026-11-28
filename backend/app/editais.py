@@ -571,5 +571,12 @@ def prioridade_part(request: Request, pid: uuid.UUID, body: dict = Body(...), u=
 @router.delete("/api/participacoes/{pid}")
 def excluir_part(request: Request, pid: uuid.UUID, u=Depends(usuario_atual)):
     """Remove do uso operacional (lógico, com trilha). Edital de origem e participações de outras empresas permanecem.
-    (Aporte confirmado bloqueia a exclusão: regra ativada na E4, quando existirem investimentos.)"""
+    Aporte confirmado bloqueia a exclusão (resolver o vínculo na carteira antes); avaliações em aberto são encerradas."""
+    with db.conn() as c:
+        if c.execute("select 1 from investimentos where participacao_id=%s and situacao='Aporte confirmado'", (pid,)).fetchone():
+            return JSONResponse({"erro": "Há aporte confirmado nesta participação. Resolva o vínculo do investidor antes de excluir.",
+                                 "bloqueio": "aporte"}, status_code=409)
+        for x in c.execute("select id from investimentos where participacao_id=%s and situacao='Em avaliação'", (pid,)).fetchall():
+            c.execute("update investimentos set situacao='Encerrado', motivo='Participação excluída', versao=versao+1 where id=%s", (x["id"],))
+            db.historico(c, u["id"], "investimento", x["id"], "avaliacao_encerrada", depois={"motivo": "Participação excluída"})
     return _part_simples(pid, u, request, "update participacoes set excluido_em=now(), atualizado_em=now() where id=%s", "excluida")

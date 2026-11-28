@@ -14,6 +14,8 @@ import Analise from '../ficha/Analise';
 import Documentacao from '../ficha/Documentacao';
 import Tarefas from '../ficha/Tarefas';
 import Orgao from '../ficha/Orgao';
+import InvestidoresAba from '../ficha/InvestidoresAba';
+import Relatorio from '../ficha/Relatorio';
 
 const ABAS = [['resumo', 'Resumo'], ['analise', 'Análise completa'], ['docs', 'Documentação'], ['tarefas', 'Prazos e tarefas'],
   ['orgao', 'Pedidos e envios ao órgão'], ['investidores', 'Investidores vinculados'], ['historico', 'Histórico']];
@@ -26,6 +28,7 @@ export default function Participacao() {
   const aba = qs.get('aba') || 'resumo';
   const [p, setP] = useState<any>(null);
   const [f, setF] = useState<any>(null);
+  const [rel, setRel] = useState(false);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState<string>(local.state?.aviso || '');
   const {confirmar, caixa} = useConfirmar();
@@ -58,6 +61,7 @@ export default function Participacao() {
           description={`A análise considera a versão ${p.versao_considerada}; a versão atual do edital é ${p.versao_atual}. Revise condições e exigências.`} />
       )}
       <HStack gap={2} wrap="wrap">
+        <Button label="Gerar PDF / relatório" variant="primary" onClick={() => setRel(true)} />
         <Button label={p.prioridade ? 'Retirar prioridade' : 'Marcar prioridade'} onClick={() => agir('POST', `/api/participacoes/${id}/prioridade`, p.prioridade ? 'Prioridade retirada.' : 'Marcado como prioridade.', {prioridade: !p.prioridade})} />
         <Button label={p.arquivado ? 'Restaurar' : 'Arquivar'} onClick={() => p.arquivado ? agir('POST', `/api/participacoes/${id}/restaurar`, 'Participação restaurada.')
           : confirmar('Arquivar participação?', `${p.numero} · ${p.cliente} sai do acompanhamento ativo.`, 'Arquivar', () => agir('POST', `/api/participacoes/${id}/arquivar`, 'Participação arquivada.'), false)} />
@@ -104,8 +108,9 @@ export default function Participacao() {
           </VStack>
         </Card>
       ) : (
-        <EmptyState title="Investidores vinculados: chega na etapa E4" description="Os aportes por investidor e o total confirmado aparecem aqui." />
+        <InvestidoresAba pid={id!} arquivada={p.arquivado} />
       )}
+      {rel && <Relatorio p={p} f={f} aoFechar={() => setRel(false)} />}
       {caixa}
     </VStack>
   );
