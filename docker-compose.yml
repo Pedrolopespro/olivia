@@ -23,10 +23,12 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@olivia-postgres-1:5432/${POSTGRES_DB}
+      IA_JOBS_DIR: /ia_jobs
     depends_on:
       postgres: { condition: service_healthy }
     volumes:
       - ./data:/data
+      - /opt/editais/ia/jobs:/ia_jobs:ro   # análises do robô (somente leitura)
     networks: [interna, proxy]
     read_only: true
     tmpfs: ["/tmp"]

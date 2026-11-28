@@ -46,3 +46,4 @@ create table if not exists historico (
   em timestamptz not null default now()
 );
 create index if not exists historico_ent_idx on historico (entidade, entidade_id);
+

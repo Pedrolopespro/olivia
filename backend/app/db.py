@@ -24,9 +24,16 @@ def conn():
 
 
 def aplicar_schema():
-    sql = open(os.path.join(os.path.dirname(__file__), "schema.sql"), encoding="utf-8").read()
+    """Migrações versionadas: aplica, em ordem e uma única vez, cada migracoes/NNN_*.sql (registrado em schema_migrations)."""
+    pasta = os.path.join(os.path.dirname(__file__), "migracoes")
     with conn() as c:
-        c.execute(sql)
+        c.execute("select pg_advisory_xact_lock(4242)")  # dois processos subindo juntos não aplicam em dobro
+        c.execute("create table if not exists schema_migrations (nome text primary key, aplicada_em timestamptz not null default now())")
+        feitas = {r["nome"] for r in c.execute("select nome from schema_migrations").fetchall()}
+        for nome in sorted(f for f in os.listdir(pasta) if f.endswith(".sql")):
+            if nome not in feitas:
+                c.execute(open(os.path.join(pasta, nome), encoding="utf-8").read())
+                c.execute("insert into schema_migrations (nome) values (%s)", (nome,))
 
 
 def historico(c, usuario_id, entidade, entidade_id, acao, antes=None, depois=None, ip=None, origem="equipe"):
