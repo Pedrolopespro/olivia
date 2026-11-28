@@ -5,3 +5,16 @@ body { background: var(--color-background-body); }
 .olivia-pagina { max-width: 1180px; margin: 0 auto; width: 100%; }
 .olivia-assistente { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 20; }
 @media print { .olivia-assistente { display: none; } }
+.olivia-tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
+.olivia-tabela th { text-align: left; font-weight: 600; color: var(--color-text-secondary); padding: 8px 10px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+.olivia-tabela td { padding: 8px 10px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.olivia-tabela .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.olivia-barra { display: grid; grid-template-columns: minmax(90px, 32%) 1fr auto; gap: 10px; align-items: center; font-size: 14px; }
+.olivia-barra .r { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.olivia-barra .t { height: 14px; background: var(--color-background-muted, #eee); border-radius: 4px; overflow: hidden; }
+.olivia-barra .t i { display: block; height: 100%; background: var(--color-accent, #3b82f6); border-radius: 4px; }
+.olivia-barra .v { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.olivia-tempo { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 2px solid var(--color-border); display: grid; gap: 12px; }
+.olivia-tempo li { display: grid; gap: 2px; }
+.olivia-pre { white-space: pre-wrap; }
+@media print { .olivia-nao-imprimir { display: none !important; } }

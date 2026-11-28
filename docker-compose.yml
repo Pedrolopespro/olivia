@@ -29,6 +29,7 @@ services:
     volumes:
       - ./data:/data
       - /opt/editais/ia/jobs:/ia_jobs:ro   # análises do robô (somente leitura)
+      - /opt/editais/ia/pedidos:/ia_pedidos   # pedidos de peças ao robô (Opus); o n8n aciona a cada minuto
     networks: [interna, proxy]
     read_only: true
     tmpfs: ["/tmp"]

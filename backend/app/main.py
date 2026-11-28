@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import auth, clientes, db, editais
+from . import auth, clientes, db, editais, ficha
 from .auth import exige_admin, ip_de, usuario_atual
 
 STATIC = os.environ.get("STATIC_DIR", "/app/static")
@@ -21,6 +21,7 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(editais.router)   # E1: recebidos, conferência, aprovar e vincular, participações
 app.include_router(clientes.router)  # E1: clientes e documentos reutilizáveis
+app.include_router(ficha.router)     # E2: ficha da participação
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; "

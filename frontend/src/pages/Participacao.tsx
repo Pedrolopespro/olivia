@@ -10,6 +10,10 @@ import {TabList, Tab} from '@astryxdesign/core/TabList';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {api} from '../api';
 import {BRL, dataHora, Fato, Situacao, useConfirmar} from '../comum';
+import Analise from '../ficha/Analise';
+import Documentacao from '../ficha/Documentacao';
+import Tarefas from '../ficha/Tarefas';
+import Orgao from '../ficha/Orgao';
 
 const ABAS = [['resumo', 'Resumo'], ['analise', 'Análise completa'], ['docs', 'Documentação'], ['tarefas', 'Prazos e tarefas'],
   ['orgao', 'Pedidos e envios ao órgão'], ['investidores', 'Investidores vinculados'], ['historico', 'Histórico']];
@@ -21,11 +25,14 @@ export default function Participacao() {
   const navegar = useNavigate();
   const aba = qs.get('aba') || 'resumo';
   const [p, setP] = useState<any>(null);
+  const [f, setF] = useState<any>(null);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState<string>(local.state?.aviso || '');
   const {confirmar, caixa} = useConfirmar();
 
-  const carregar = () => api('GET', `/api/participacoes/${id}`).then(setP).catch((e) => setErro(e.message));
+  const carregar = () => Promise.all([api('GET', `/api/participacoes/${id}`), api('GET', `/api/participacoes/${id}/ficha`)])
+    .then(([a, b]) => { setP(a); setF(b); }).catch((e) => setErro(e.message));
+  const irPara = (novaAba: string, alvo?: string) => setQs(alvo ? {aba: novaAba, alvo} : {aba: novaAba}, {replace: true});
   useEffect(() => { carregar(); }, [id]);
 
   if (erro) return (
@@ -79,6 +86,14 @@ export default function Participacao() {
             <HStack paddingBlock={2}><Button label="Ver análise completa →" variant="primary" onClick={() => setQs({aba: 'analise'}, {replace: true})} /></HStack>
           </VStack>
         </Card>
+      ) : aba === 'analise' && f ? (
+        <Analise pid={id!} f={f} recarregar={carregar} irPara={irPara} />
+      ) : aba === 'docs' && f ? (
+        <Documentacao pid={id!} f={f} recarregar={carregar} alvo={qs.get('alvo') || undefined} clienteId={p.cliente_id} />
+      ) : aba === 'tarefas' && f ? (
+        <Tarefas pid={id!} f={f} recarregar={carregar} />
+      ) : aba === 'orgao' && f ? (
+        <Orgao pid={id!} f={f} recarregar={carregar} />
       ) : aba === 'historico' ? (
         <Card padding={6}>
           <VStack gap={2}>
@@ -89,9 +104,7 @@ export default function Participacao() {
           </VStack>
         </Card>
       ) : (
-        <EmptyState title={`${ABAS.find((a) => a[0] === aba)?.[1]}: chega na etapa ${aba === 'investidores' ? 'E4' : 'E2'}`}
-          description={aba === 'docs' && p.exig_total ? `O checklist inicial já foi criado com ${p.exig_total} exigências extraídas do edital; a tela de conferência chega na E2.` : 'Os dados já estão guardados; a tela de trabalho vem na próxima etapa.'}
-          actions={p.link_legado ? <Button label="Ver análise no sistema anterior ↗" href={p.link_legado} /> : undefined} />
+        <EmptyState title="Investidores vinculados: chega na etapa E4" description="Os aportes por investidor e o total confirmado aparecem aqui." />
       )}
       {caixa}
     </VStack>
