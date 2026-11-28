@@ -12,10 +12,13 @@
     "@astryxdesign/theme-neutral": "0.7.16",
     "@fontsource/manrope": "^5.3.0",
     "@stylexjs/stylex": "0.19.1",
+    "clsx": "2.1.1",
     "lucide-react": "1.83.0",
+    "motion": "12.23.12",
     "react": "19.1.1",
     "react-dom": "19.1.1",
-    "react-router-dom": "7.18.5"
+    "react-router-dom": "7.18.5",
+    "thinking-orbs": "0.3.2"
   },
   "devDependencies": {
     "@astryxdesign/cli": "0.7.16",

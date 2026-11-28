@@ -7,7 +7,8 @@ import {Card} from '@astryxdesign/core/Card';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Banner} from '@astryxdesign/core/Banner';
 import {TextInput} from '@astryxdesign/core/TextInput';
-import {MessageCircleQuestion, X} from 'lucide-react';
+import {X} from 'lucide-react';
+import {AI_ORB_LABELS, AiOrb, orbStateFor} from './components/ui/ai-orb';
 import {api} from './api';
 
 const TIPO: Record<string, {rotulo: string; cor: any}> = {
@@ -39,11 +40,12 @@ export default function Assistente({admin}: {admin: boolean}) {
     if (texto.length < 3) return;
     setErro(''); setOcupado(true);
     try {
-      const r = await api('POST', '/api/assistente', {pergunta: texto, participacao_id: pid});
+      const [r] = await Promise.all([api('POST', '/api/assistente', {pergunta: texto, participacao_id: pid}), new Promise((ok) => setTimeout(ok, 700))]);
       setRespostas([{pergunta: texto, ...r}, ...respostas].slice(0, 10));
       setPergunta('');
     } catch (e: any) { setErro(e.message); } finally { setOcupado(false); }
   };
+  const estadoOrbe = orbStateFor({status: ocupado ? 'submitted' : erro ? 'error' : 'ready', hasDraft: pergunta.trim().length > 0, hasAnswered: respostas.length > 0});
   const sugestoes = [pid ? 'O que falta neste edital?' : 'Próximas sessões', pid ? 'Quais os prazos?' : 'Documentos pendentes da JFOES',
     'Investidores do 278/2026', ...(admin ? ['Mensalidades vencidas'] : [])];
 
@@ -51,7 +53,7 @@ export default function Assistente({admin}: {admin: boolean}) {
     <>
       {!aberto && (
         <div className="olivia-assistente">
-          <Button label="Pergunte à Olivia" variant="primary" icon={<MessageCircleQuestion size={16} />} onClick={() => setAberto(true)} />
+          <Button label="Pergunte à Olivi.ia" variant="primary" icon={<AiOrb size="sm" state="idle" decorative colorToken="--olivia-limao" settleMs={8000} />} onClick={() => setAberto(true)} />
         </div>
       )}
       {aberto && (
@@ -59,7 +61,13 @@ export default function Assistente({admin}: {admin: boolean}) {
           <Card padding={4} elevation="high" width="100%">
             <VStack gap={3} hAlign="stretch">
               <HStack hAlign="between" vAlign="center">
-                <Heading level={2}>Olivi.ia</Heading>
+                <HStack gap={3} vAlign="center">
+                  <AiOrb size="lg" state={estadoOrbe} decorative />
+                  <VStack gap={0}>
+                    <Heading level={2}>Olivi.ia</Heading>
+                    <Text type="supporting" aria-live="polite">{AI_ORB_LABELS[estadoOrbe]}</Text>
+                  </VStack>
+                </HStack>
                 <Button label="Fechar" variant="ghost" size="sm" icon={<X size={14} />} onClick={() => setAberto(false)} />
               </HStack>
               <Text type="supporting">Consulta os registros e o texto dos editais. Não altera nada.{pid ? ' Perguntas sem número se referem ao edital aberto.' : ''}</Text>

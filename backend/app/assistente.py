@@ -112,7 +112,7 @@ def responder(c, u, pergunta, contexto_pid):
         prox = [p for p in e["todas"] if p["sessao_em"] and agora <= p["sessao_em"] <= ate and not p["arquivado"]
                 and p["situacao"] not in ("Disputado", "Ganho", "Perdido", "Não vai disputar")]
         blocos.append({"titulo": f"Próximas sessões (15 dias): {len(prox)}", "itens": [
-            _item(f"{_dh(p['sessao_em'])} · {_rot(p)} · {p['situacao']}", link=_link(p), rotulo_link="Abrir edital") for p in prox]
+            _item(f"{_dh(p['sessao_em'])} · {_rot(p)} · {p['situacao']}", link=_link(p), rotulo_link="Analisar edital") for p in prox]
             or [_item("Nenhuma sessão nos próximos 15 dias.", "ausente")], "link": "/acompanhamento", "rotulo_link": "Abrir agenda"})
         return {"resposta": None, "blocos": blocos, "assunto": assunto}
 
@@ -171,7 +171,7 @@ def responder(c, u, pergunta, contexto_pid):
         if assunto in ("situacao", "geral", "agenda"):
             itens.insert(0, _item(f"Situação: {p['situacao']}{' (arquivada)' if p['arquivado'] else ''} · abertura {_dh(p['sessao_em'])} · "
                                   f"valor {'sigiloso' if p['sigiloso'] and not p['valor_referencia_centavos'] else _brl(p['valor_referencia_centavos'])}",
-                                  link=_link(p), rotulo_link="Abrir edital"))
+                                  link=_link(p), rotulo_link="Analisar edital"))
         # pergunta sobre o conteúdo do edital: trechos com documento e página
         if assunto in ("geral", "prazos") and len(sel) <= 2:
             job = None
@@ -181,7 +181,7 @@ def responder(c, u, pergunta, contexto_pid):
             if job and JOB_RE.match(job):
                 for t in busca_texto.buscar(os.path.join(IA_JOBS, job, "texto"), pergunta, k=4):
                     itens.append(_item(busca_texto._destaque(t["texto"], pergunta, 380), "trecho", fonte=f"{t['documento']} · p. {t['pagina']}"))
-        blocos.append({"titulo": _rot(p), "itens": itens or [_item("Sem registros sobre este assunto.", "ausente")], "link": _link(p), "rotulo_link": "Abrir edital"})
+        blocos.append({"titulo": _rot(p), "itens": itens or [_item("Sem registros sobre este assunto.", "ausente")], "link": _link(p), "rotulo_link": "Analisar edital"})
     return {"resposta": aviso, "blocos": blocos, "assunto": assunto}
 
 
