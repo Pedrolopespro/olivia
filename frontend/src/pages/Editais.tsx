@@ -10,11 +10,11 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {Selector} from '@astryxdesign/core/Selector';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {Pagination} from '@astryxdesign/core/Pagination';
-import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {Table, pixel, proportional} from '@astryxdesign/core/Table';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
+import {Avatar, Hero} from '../visual';
 import {api} from '../api';
 import {BRL, dataHora, Fato, Situacao, useConfirmar, useEstreito} from '../comum';
 
@@ -69,7 +69,8 @@ export default function Editais() {
 
   return (
     <VStack gap={5} hAlign="stretch">
-      <Heading level={1}>Editais</Heading>
+      <Hero slot="editais" rotulo="Editais" titulo="Do recebido à disputa," destaque="sem perder prazo"
+        subtitulo="Revise os editais que chegam do Drive, vincule ao cliente e analise cada participação." />
       <SegmentedControl label="Vista" value={modo} onChange={(v) => setQs(new URLSearchParams(v === 'recebidos' ? {modo: v} : {}))}>
         <SegmentedControlItem value="participacoes" label="Participações" />
         <SegmentedControlItem value="recebidos" label="Recebidos do Drive" />
@@ -113,6 +114,7 @@ export default function Editais() {
 }
 
 function Participacoes({dados, navegar, acao, confirmar, filtrado}: any) {
+  const [resumo, setResumo] = useState<string | null>(null);
   if (!dados.itens.length) {
     return <EmptyState title={filtrado ? 'Nenhum edital encontrado' : 'Nenhuma participação ainda'}
       description={filtrado ? 'Ajuste a busca ou os filtros.' : 'Vincule um edital recebido a uma empresa em Recebidos do Drive.'}
@@ -126,10 +128,13 @@ function Participacoes({dados, navegar, acao, confirmar, filtrado}: any) {
           <Card key={p.id} padding={5}>
             <VStack gap={3} hAlign="stretch">
               <HStack hAlign="between" vAlign="start" gap={2}>
-                <VStack gap={0}>
-                  <Text type="supporting">{p.cliente} · {p.modalidade} {p.numero}</Text>
-                  <Heading level={3}>{p.objeto || 'Objeto a confirmar'}</Heading>
-                </VStack>
+                <div className="olivia-cartao-edital-topo">
+                  <Avatar nome={p.orgao || 'Órgão'} url={p.orgao_logo} tamanho={48} quadrado rotulo={`Logo de ${p.orgao}`} />
+                  <VStack gap={0}>
+                    <Text type="supporting">{p.cliente} · {p.modalidade} {p.numero}</Text>
+                    <Heading level={3}>{p.objeto || 'Objeto a confirmar'}</Heading>
+                  </VStack>
+                </div>
                 <MoreMenu label="Ações" alignment="end" items={[
                   {label: p.prioridade ? 'Retirar prioridade' : 'Marcar prioridade', onClick: () => acao('POST', `/api/participacoes/${p.id}/prioridade`, p.prioridade ? 'Prioridade retirada.' : 'Marcado como prioridade.', {prioridade: !p.prioridade})},
                   {label: p.arquivado ? 'Restaurar' : 'Arquivar', onClick: () => p.arquivado
@@ -148,7 +153,7 @@ function Participacoes({dados, navegar, acao, confirmar, filtrado}: any) {
               </HStack>
               <Text>{dataHora(p.sessao_em)} · {p.sigiloso && !p.valor_referencia_centavos ? 'Valor sigiloso' : BRL(p.valor_referencia_centavos)}</Text>
               {p.exig_total > 0 && <Text type="supporting">{p.exig_validadas} de {p.exig_total} exigências validadas</Text>}
-              <Collapsible trigger={<Text weight="semibold">Ver resumo</Text>} defaultIsOpen={false}>
+              {resumo === p.id && (
                 <VStack gap={1} paddingBlock={2}>
                   <Fato rotulo="Órgão" valor={p.orgao} />
                   <Fato rotulo="Valor de referência" valor={p.sigiloso && !p.valor_referencia_centavos ? 'Sigiloso' : BRL(p.valor_referencia_centavos)} />
@@ -156,11 +161,13 @@ function Participacoes({dados, navegar, acao, confirmar, filtrado}: any) {
                   <Fato rotulo="Critério de julgamento" valor={p.criterio} />
                   <Fato rotulo="Lances" valor={p.disputa} />
                   <Fato rotulo="Entrega ou início" valor={p.entrega} />
-                  <HStack paddingBlock={2}><Button label="Análise completa →" size="sm" onClick={() => navegar(`/editais/p/${p.id}?aba=analise`)} /></HStack>
+                  <HStack paddingBlock={2}><Button label="Análise completa →" size="sm" variant="ghost" onClick={() => navegar(`/editais/p/${p.id}?aba=analise`)} /></HStack>
                 </VStack>
-              </Collapsible>
-              <HStack gap={2}>
-                <Button label="Abrir edital →" variant="primary" onClick={() => navegar(`/editais/p/${p.id}`)} />
+              )}
+              <HStack gap={2} wrap="wrap">
+                <Button label={resumo === p.id ? 'Fechar resumo' : 'Ver resumo'} variant="secondary" aria-expanded={resumo === p.id}
+                  onClick={() => setResumo(resumo === p.id ? null : p.id)} />
+                <Button label="Analisar edital →" variant="primary" onClick={() => navegar(`/editais/p/${p.id}`)} />
               </HStack>
             </VStack>
           </Card>

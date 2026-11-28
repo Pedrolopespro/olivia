@@ -7,8 +7,9 @@ import {TextArea} from '@astryxdesign/core/TextArea';
 import {Selector} from '@astryxdesign/core/Selector';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 import {api} from '../api';
+import {CampoImagem} from '../visual';
 
-const CAMPOS = ['nome', 'razao_social', 'cnpj', 'contato', 'email', 'telefone', 'obs', 'responsavel_id'];
+const CAMPOS = ['logo_url', 'nome', 'razao_social', 'cnpj', 'contato', 'email', 'telefone', 'obs', 'responsavel_id'];
 
 /** Formulário de cliente (novo ou edição). Ao sair com alterações, pergunta se quer descartar. Falha de gravação mantém o que foi digitado. */
 export default function ClienteForm({cliente, aoFechar, aoSalvar}: {cliente?: any; aoFechar: () => void; aoSalvar: (id: string) => void}) {
@@ -43,6 +44,7 @@ export default function ClienteForm({cliente, aoFechar, aoSalvar}: {cliente?: an
       <DialogHeader title={cliente ? 'Editar cliente' : 'Adicionar cliente'} onOpenChange={(a) => { if (!a) fechar(); }} />
       <VStack gap={3} padding={6} hAlign="stretch">
         {erro && <Banner status="error" title={erro.m} container="card" />}
+        <CampoImagem rotulo="Logo da empresa" nome={f.nome || 'Cliente'} valor={f.logo_url || null} aoMudar={(u) => setF({...f, logo_url: u || ''})} />
         {campo('nome', 'Empresa (nome usado na operação)', {isRequired: true})}
         {campo('razao_social', 'Razão social')}
         {campo('cnpj', 'CNPJ', {description: 'Só números ou com pontuação.'})}

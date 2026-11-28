@@ -4,9 +4,7 @@ import '@fontsource/manrope/400.css';
 import '@fontsource/manrope/500.css';
 import '@fontsource/manrope/600.css';
 import '@fontsource/manrope/700.css';
-import '@fontsource/newsreader/400.css';
-import '@fontsource/newsreader/500.css';
-import '@fontsource/newsreader/400-italic.css';
+import '@fontsource/manrope/800.css';
 import './app.css';
 
 import {forwardRef, StrictMode} from 'react';

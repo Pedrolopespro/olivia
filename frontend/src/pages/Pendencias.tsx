@@ -7,6 +7,7 @@ import {Card} from '@astryxdesign/core/Card';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
+import {BotaoLimao, Hero} from '../visual';
 import {api} from '../api';
 import {dataHora} from '../comum';
 
@@ -20,7 +21,8 @@ export default function Pendencias() {
   return (
     <VStack gap={5} hAlign="stretch">
       <HStack><Button label="← Visão geral" variant="ghost" onClick={() => navegar('/')} /></HStack>
-      <Heading level={1}>Pendências atrasadas</Heading>
+      <Hero slot="pendencias" rotulo="Pendências" titulo="Prazos" destaque="atrasados" compacto
+        subtitulo="Tudo o que venceu e ainda não foi concluído, do mais antigo ao mais recente." />
       <SegmentedControl label="Tipo" value={tipo || 'todos'} onChange={(v) => setQs(v === 'todos' ? {} : {tipo: v})}>
         <SegmentedControlItem value="todos" label="Todas" />
         <SegmentedControlItem value="Prazo interno" label="Prazos internos" />

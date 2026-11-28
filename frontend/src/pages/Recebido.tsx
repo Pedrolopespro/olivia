@@ -9,6 +9,7 @@ import {Badge} from '@astryxdesign/core/Badge';
 import {Selector} from '@astryxdesign/core/Selector';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
+import {Avatar, BotaoLimao, Hero} from '../visual';
 import {api} from '../api';
 import {BRL, dataHora, data, Fato, Situacao, useConfirmar} from '../comum';
 
@@ -57,10 +58,12 @@ export default function Recebido() {
   return (
     <VStack gap={5} hAlign="stretch">
       <HStack gap={2}><Button label="← Voltar" variant="ghost" onClick={voltar} /></HStack>
-      <VStack gap={1}>
-        <Heading level={1}>Revisar edital {ide.numero || ''}</Heading>
-        <HStack gap={2} wrap="wrap"><Situacao s={r.estado} arquivado={r.arquivado} />{r.deixado_para_depois && <Badge variant="neutral" label="Deixado para depois" />}</HStack>
-      </VStack>
+      <Hero rotulo={`Recebido do Drive · ${r.estado}${r.arquivado ? ' · arquivado' : ''}${r.deixado_para_depois ? ' · deixado para depois' : ''}`}
+        titulo={`Revisar edital ${ide.numero || ''}`} compacto
+        avatar={<Avatar nome={ide.orgao || 'Órgão'} url={r.orgao_logo} tamanho={72} quadrado rotulo={`Logo de ${ide.orgao || 'órgão'}`} />}
+        subtitulo={<><div style={{fontWeight: 600}}>{ide.orgao || 'Órgão a confirmar'}</div><div>{ide.objeto_curto || ide.objeto || ''}</div></>}
+        acoes={r.estado === 'Pronto para revisão' && !r.arquivado
+          ? <BotaoLimao rotulo={r.vinculos?.length ? 'Vincular a outra empresa' : 'Vincular ao cliente'} aoClicar={() => abrirVinculo()} /> : undefined} />
       {aviso && <Banner status={aviso.t} title={aviso.m} container="card" />}
 
       <Card padding={6}>
@@ -135,7 +138,7 @@ export default function Recebido() {
                   {r.vinculos.map((v: any) => (
                     <HStack key={v.participacao_id} gap={2} vAlign="center">
                       <Text>{v.cliente}</Text><Situacao s={v.situacao} />
-                      <Button label="Abrir" size="sm" onClick={() => navegar(`/editais/p/${v.participacao_id}`)} />
+                      <Button label="Analisar edital" size="sm" onClick={() => navegar(`/editais/p/${v.participacao_id}`)} />
                     </HStack>
                   ))}
                 </VStack>

@@ -27,9 +27,9 @@ export const data = (iso?: string | null) => {
 };
 
 export const COR_SITUACAO: Record<string, any> = {
-  'Pronto para análise': 'blue', 'Em análise': 'purple', 'Aprovado para disputar': 'teal', 'Disputado': 'orange',
+  'Pronto para análise': 'info', 'Em análise': 'purple', 'Aprovado para disputar': 'teal', 'Disputado': 'orange',
   'Ganho': 'success', 'Perdido': 'error', 'Não vai disputar': 'neutral',
-  'Recebido': 'neutral', 'Em processamento': 'info', 'Pronto para revisão': 'success', 'Aguardando correção': 'warning',
+  'Recebido': 'neutral', 'Em processamento': 'neutral', 'Pronto para revisão': 'success', 'Aguardando correção': 'warning',
 };
 export const Situacao = ({s, arquivado}: {s: string; arquivado?: boolean}) => (
   <HStack gap={1}>

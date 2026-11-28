@@ -9,6 +9,7 @@ import {Banner} from '@astryxdesign/core/Banner';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {api} from '../api';
 import {BarraClicavel, data, dataHora, Situacao} from '../comum';
+import {BotaoLimao, Hero, Mostrador} from '../visual';
 
 export default function VisaoGeral() {
   const [d, setD] = useState<any>(null);
@@ -23,11 +24,17 @@ export default function VisaoGeral() {
 
   return (
     <VStack gap={5} hAlign="stretch">
-      <Heading level={1}>Visão geral</Heading>
+      <Hero slot="visao-geral" rotulo="Olivia · operação" titulo="Licitações sob controle," destaque="do edital ao resultado"
+        subtitulo="Fila de editais, prazos e serviços prioritários em um só lugar."
+        acoes={<><BotaoLimao rotulo="Revisar editais recebidos" aoClicar={() => navegar('/editais?modo=recebidos')} />
+          <button type="button" className="olivia-fantasma" onClick={() => navegar('/acompanhamento')}>Ver agenda</button></>}>
+        <div className="olivia-hero-num"><strong>{totalRec}</strong><span>editais na fila</span></div>
+        <div className="olivia-hero-num"><strong>{d.participacoes_ativas}</strong><span>participações ativas</span></div>
+        <div className="olivia-hero-num"><strong>{totalAtr}</strong><span>pendências atrasadas</span></div>
+      </Hero>
       <Grid columns={{minWidth: 320}} gap={4}>
-        <Card padding={5}>
+        <Mostrador slot="mostrador-analisar" titulo="Editais para analisar" numero={totalRec + d.prontas_para_analise} legenda="Recebidos sem triagem + participações prontas">
           <VStack gap={2} hAlign="stretch">
-            <Heading level={2}>Editais para analisar</Heading>
             <Text type="supporting">Fila de Recebidos (ainda sem triagem)</Text>
             {Object.entries(d.recebidos as Record<string, number>).map(([e, n]) => (
               <BarraClicavel key={e} rotulo={e} valor={n} max={totalRec} aoClicar={() => navegar(`/editais?modo=recebidos&situacao=${encodeURIComponent(e)}`)} />
@@ -36,10 +43,9 @@ export default function VisaoGeral() {
             <BarraClicavel rotulo="Prontas para análise" valor={d.prontas_para_analise} max={d.participacoes_ativas}
               aoClicar={() => navegar(`/editais?situacao=${encodeURIComponent('Pronto para análise')}`)} />
           </VStack>
-        </Card>
-        <Card padding={5}>
+        </Mostrador>
+        <Mostrador slot="mostrador-pendencias" titulo="Pendências atrasadas" numero={totalAtr} legenda="Prazos internos e oficiais vencidos">
           <VStack gap={2} hAlign="stretch">
-            <Heading level={2}>Pendências atrasadas</Heading>
             <BarraClicavel rotulo="Prazos internos" valor={d.atrasadas['Prazo interno']} max={totalAtr} aoClicar={() => navegar('/pendencias?tipo=Prazo interno')} />
             <BarraClicavel rotulo="Prazos oficiais" valor={d.atrasadas['Prazo oficial']} max={totalAtr} aoClicar={() => navegar('/pendencias?tipo=Prazo oficial')} />
             {d.atrasadas_lista.length ? d.atrasadas_lista.map((a: any) => (
@@ -49,7 +55,7 @@ export default function VisaoGeral() {
               </HStack>
             )) : <Text type="supporting">Nenhuma pendência atrasada.</Text>}
           </VStack>
-        </Card>
+        </Mostrador>
       </Grid>
       <Card padding={5}>
         <VStack gap={3} hAlign="stretch">
@@ -65,7 +71,7 @@ export default function VisaoGeral() {
                   <tr key={s.id}>
                     <td>{s.prioridade ? '★ ' : ''}{s.rotulo}</td><td><Situacao s={s.situacao} /></td><td>{s.proxima_acao}</td>
                     <td>{s.responsavel || '—'}</td><td>{s.prazo ? dataHora(s.prazo) : '—'}</td>
-                    <td><Button label="Abrir" size="sm" onClick={() => navegar(`/editais/p/${s.id}`)} /></td>
+                    <td><Button label="Analisar edital" size="sm" onClick={() => navegar(`/editais/p/${s.id}`)} /></td>
                   </tr>))}</tbody>
               </table>
             </div>

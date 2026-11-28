@@ -11,6 +11,7 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {Selector} from '@astryxdesign/core/Selector';
 import {Switch} from '@astryxdesign/core/Switch';
 import {Spinner} from '@astryxdesign/core/Spinner';
+import {BotaoLimao, Hero, ImagensSistema} from '../visual';
 import {api, type Usuario} from '../api';
 
 interface Linha extends Record<string, unknown> {
@@ -53,10 +54,9 @@ export default function Configuracoes({eu}: {eu: Usuario}) {
 
   return (
     <VStack gap={6} hAlign="stretch">
-      <HStack gap={3} vAlign="center" hAlign="between">
-        <Heading level={1}>Configurações</Heading>
-        <Button label="Adicionar usuário" variant="primary" onClick={() => { setErro(''); setForm({...VAZIO}); }} />
-      </HStack>
+      <Hero slot="configuracoes" rotulo="Administração" titulo="Configurações" compacto
+        subtitulo="Usuários com acesso e imagens do sistema."
+        acoes={<BotaoLimao rotulo="Adicionar usuário" icone="+" aoClicar={() => { setErro(''); setForm({...VAZIO}); }} />} />
       {aviso && <Banner status="success" title={aviso} container="card" />}
       <Card padding={0} width="100%">
         {erroLista ? (
@@ -80,6 +80,7 @@ export default function Configuracoes({eu}: {eu: Usuario}) {
           />
         )}
       </Card>
+      <ImagensSistema />
       <Text type="supporting">Administrador gerencia usuários, caixa e cobranças. Operador acompanha editais, clientes e documentos.</Text>
 
       <Dialog isOpen={form !== null} onOpenChange={(aberto) => { if (!aberto) setForm(null); }}>

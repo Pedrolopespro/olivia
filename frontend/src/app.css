@@ -34,3 +34,56 @@ body { background: var(--color-background-body); }
 .olivia-painel-assistente > * { max-height: 78dvh; overflow: auto; }
 .olivia-respostas { display: grid; gap: 4px; }
 @media print { .olivia-painel-assistente { display: none; } }
+
+/* ---------- F1/F2 · visual ---------- */
+:root { --olivia-verde: #1f4d3a; --olivia-verde-escuro: #123528; --olivia-limao: #c6f36b; --olivia-limao-forte: #b4e650; }
+.olivia-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end;
+  padding: 36px 36px 32px; border-radius: 24px; color: #fff; overflow: hidden; background-size: cover; background-position: center;
+  background-color: var(--olivia-verde-escuro);
+  background-image: radial-gradient(120% 140% at 100% 0%, rgba(198,243,107,.28) 0%, rgba(198,243,107,0) 45%), linear-gradient(120deg, #0f2e22 0%, #1f4d3a 55%, #3f7a4f 100%); }
+.olivia-hero.compacto { padding: 26px 28px 24px; }
+.olivia-hero::after { content: ""; position: absolute; right: -60px; top: -80px; width: 280px; height: 280px; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.12); pointer-events: none; }
+.olivia-hero.com-imagem::after { display: none; }
+.olivia-hero-conteudo { display: grid; gap: 10px; min-width: 0; position: relative; z-index: 1; }
+.olivia-hero-rotulo { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.85); }
+.olivia-hero-rotulo b { width: 8px; height: 8px; border-radius: 50%; background: var(--olivia-limao); display: inline-block; }
+.olivia-hero-titulo { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.olivia-hero h1 { margin: 0; font-family: var(--font-family-heading); font-size: clamp(28px, 3.4vw, 44px); line-height: 1.08; font-weight: 700; letter-spacing: -0.02em; color: #fff; overflow-wrap: anywhere; }
+.olivia-hero.compacto h1 { font-size: clamp(24px, 2.8vw, 36px); }
+.olivia-hero h1 em { font-style: normal; color: var(--olivia-limao); }
+.olivia-hero-sub { font-size: 15px; line-height: 1.5; color: rgba(255,255,255,.82); max-width: 720px; }
+.olivia-hero-acoes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+.olivia-hero-lado { position: relative; z-index: 1; display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.olivia-hero-num { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16); border-radius: 16px; padding: 12px 16px; min-width: 120px; backdrop-filter: blur(6px); }
+.olivia-hero-num strong { display: block; font-size: 28px; line-height: 1.1; font-weight: 700; }
+.olivia-hero-num span { font-size: 12px; color: rgba(255,255,255,.78); }
+.olivia-hero .olivia-fantasma { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+.olivia-hero .olivia-fantasma:hover { background: rgba(255,255,255,.2); }
+@media (max-width: 760px) { .olivia-hero { grid-template-columns: 1fr; padding: 24px 20px; border-radius: 20px; } .olivia-hero-lado { justify-content: flex-start; } }
+
+.olivia-limao { display: inline-flex; align-items: center; gap: 10px; background: var(--olivia-limao); color: #0f2e22; border: 0; border-radius: 999px;
+  padding: 6px 6px 6px 18px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; min-height: 40px; }
+.olivia-limao i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; background: #0f2e22; color: var(--olivia-limao); display: grid; place-items: center; font-size: 14px; }
+.olivia-limao:hover { background: var(--olivia-limao-forte); }
+.olivia-limao:focus-visible, .olivia-hero .olivia-fantasma:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.olivia-avatar { display: inline-grid; place-items: center; flex-shrink: 0; object-fit: cover; color: #fff; font-weight: 700; letter-spacing: .02em;
+  background: #e9e5da; border: 2px solid rgba(255,255,255,.85); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+.olivia-mostrador { background: var(--color-background-card); border: 1px solid var(--color-border); border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; }
+.olivia-mostrador-capa { position: relative; min-height: 132px; padding: 18px 20px; display: flex; flex-direction: column; justify-content: flex-end; color: #fff;
+  background-size: cover; background-position: center; }
+.olivia-mostrador-capa span { font-size: 18px; font-weight: 700; }
+.olivia-mostrador-capa strong { position: absolute; right: 20px; top: 14px; font-size: 40px; line-height: 1; font-weight: 700; }
+.olivia-mostrador-capa small { font-size: 12px; color: rgba(255,255,255,.85); }
+.olivia-mostrador-capa span, .olivia-mostrador-capa strong { color: #fff; }
+.olivia-mostrador-corpo { padding: 16px 20px 20px; display: grid; gap: 8px; }
+
+.olivia-cartao-edital-topo { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.olivia-imagens-sistema { background: var(--color-background-card); border: 1px solid var(--color-border); border-radius: 20px; padding: 24px; display: grid; gap: 12px; }
+.olivia-imagens-sistema h2 { margin: 0; font-size: 20px; font-weight: 700; }
+.olivia-imagens-sistema p { margin: 0; color: var(--color-text-secondary); font-size: 14px; }
+.olivia-imagens-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.olivia-imagem-slot { display: grid; gap: 8px; }
+.olivia-imagem-slot .capa { height: 96px; border-radius: 14px; background-size: cover; background-position: center; }

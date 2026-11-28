@@ -13,6 +13,7 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
+import {BotaoLimao, Hero} from '../visual';
 import {api} from '../api';
 import {BRL, data} from '../comum';
 
@@ -65,8 +66,8 @@ export default function Financeiro() {
 
   return (
     <VStack gap={5} hAlign="stretch">
-      <Heading level={1}>Financeiro</Heading>
-      <Text type="supporting">Área interna da Olivia. Valores em reais; o período filtra cada bloco pela regra indicada.</Text>
+      <Hero slot="financeiro" rotulo="Administração" titulo="Financeiro" compacto
+        subtitulo="Área interna da Olivia. Valores em reais; o período filtra cada bloco pela regra indicada." />
       <HStack gap={3} wrap="wrap" vAlign="end">
         <div style={{minWidth: 230}}><Selector label="Período" value={mes} options={meses} onChange={(v) => mudar('mes', v === mesAtual() ? '' : v)} /></div>
       </HStack>

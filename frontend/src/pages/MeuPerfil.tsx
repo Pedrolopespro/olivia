@@ -5,6 +5,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
 import {Banner} from '@astryxdesign/core/Banner';
 import {TextInput} from '@astryxdesign/core/TextInput';
+import {BotaoLimao, Hero} from '../visual';
 import {api, type Usuario} from '../api';
 
 export default function MeuPerfil({eu, aoMudar}: {eu: Usuario; aoMudar: () => void}) {
@@ -47,7 +48,7 @@ export default function MeuPerfil({eu, aoMudar}: {eu: Usuario; aoMudar: () => vo
 
   return (
     <VStack gap={6} hAlign="stretch">
-      <Heading level={1}>Meu perfil</Heading>
+      <Hero rotulo="Conta" titulo="Meu perfil" compacto subtitulo={`${eu.nome} · ${eu.email}`} />
       <Card padding={6} width="100%">
         <VStack gap={4} hAlign="stretch">
           <Heading level={2}>Dados</Heading>

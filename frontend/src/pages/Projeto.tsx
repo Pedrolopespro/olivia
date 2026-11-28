@@ -10,6 +10,7 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
+import {Hero} from '../visual';
 import {api} from '../api';
 import {BRL, data, dataHora} from '../comum';
 import {CorInv} from './Investidor';
@@ -50,10 +51,9 @@ export default function Projeto() {
   return (
     <VStack gap={5} hAlign="stretch">
       <HStack><Button label="← Perfil do investidor" variant="ghost" onClick={() => navegar(`/investidores/${x.investidor_id}`)} /></HStack>
-      <Heading level={1}>Projeto de investimento</Heading>
-      <Text>{x.investidor} · {x.rotulo}</Text>
+      <Hero slot="investidores" rotulo="Projeto de investimento" titulo={x.investidor} compacto subtitulo={x.rotulo} />
       {aviso && <Banner status="success" title={aviso} container="card" />}
-      <HStack gap={2} wrap="wrap"><Button label="Abrir edital" onClick={() => navegar(`/editais/p/${x.participacao_id}?aba=investidores`)} /><Button label="Perfil do investidor" onClick={() => navegar(`/investidores/${x.investidor_id}`)} /></HStack>
+      <HStack gap={2} wrap="wrap"><Button label="Analisar edital" onClick={() => navegar(`/editais/p/${x.participacao_id}?aba=investidores`)} /><Button label="Perfil do investidor" onClick={() => navegar(`/investidores/${x.investidor_id}`)} /></HStack>
       <Card padding={6}>
         <VStack gap={3} hAlign="stretch">
           <HStack gap={2} vAlign="center"><Heading level={2}>Aporte</Heading><Badge variant={CorInv[x.situacao]} label={x.situacao} /></HStack>

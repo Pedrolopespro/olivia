@@ -260,6 +260,9 @@ def detalhe_recebido(rid: uuid.UUID, u=Depends(usuario_atual)):
         r = _rec(c, rid)
         out = _rec_json(r, c)
         out["candidatos"] = [] if r["edital_id"] else _candidatos(c, r["identificacao"] or {})
+        from .imagens import chave_orgao
+        lg = c.execute("select logo_url from orgaos_logos where chave=%s", (chave_orgao((r["identificacao"] or {}).get("orgao")),)).fetchone()
+        out["orgao_logo"] = lg["logo_url"] if lg else None
         if r["edital_id"]:
             e = c.execute("select * from editais where id=%s", (r["edital_id"],)).fetchone()
             out["edital"] = _ed_json(e)
@@ -515,15 +518,17 @@ def _part_json(r):
             "sessao_em": r["sessao_em"].isoformat() if r["sessao_em"] else None, "situacao": r["situacao"], "arquivado": r["arquivado"],
             "prioridade": r["prioridade"], "criterio": r["criterio"], "disputa": r["disputa"], "entrega": r["entrega"],
             "versao_atual": r["versao_atual"], "versao_considerada": r["versao_considerada"], "link_legado": r.get("link_legado"),
-            "exig_total": r.get("exig_total") or 0, "exig_validadas": r.get("exig_validadas") or 0}
+            "exig_total": r.get("exig_total") or 0, "exig_validadas": r.get("exig_validadas") or 0,
+            "orgao_logo": r.get("orgao_logo"), "cliente_logo": r.get("cliente_logo")}
 
 
-SQL_PART = ("select p.*, cl.nome as cliente, e.numero, e.modalidade, e.orgao, e.objeto, e.objeto_curto, e.valor_referencia_centavos, e.sigiloso, "
+SQL_PART = ("select p.*, cl.nome as cliente, cl.logo_url as cliente_logo, ol.logo_url as orgao_logo, e.numero, e.modalidade, e.orgao, e.objeto, e.objeto_curto, e.valor_referencia_centavos, e.sigiloso, "
             "e.sessao_em, e.criterio, e.disputa, e.entrega, e.versao_atual, e.link_legado, vv.numero as versao_considerada, "
             "(select count(*) from exigencias x where x.participacao_id=p.id and x.excluido_em is null and x.situacao<>'Não aplicável') exig_total, "
             "(select count(*) from exigencias x where x.participacao_id=p.id and x.excluido_em is null and x.situacao='Validado') exig_validadas "
             "from participacoes p join clientes cl on cl.id=p.cliente_id join editais e on e.id=p.edital_id "
             "left join edital_versoes vv on vv.id=p.versao_id "
+            "left join orgaos_logos ol on ol.chave=regexp_replace(lower(trim(e.orgao)), '\\s+', ' ', 'g') "
             "where p.excluido_em is null and e.excluido_em is null")
 
 

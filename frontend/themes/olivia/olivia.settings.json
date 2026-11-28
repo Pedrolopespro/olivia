@@ -50,22 +50,22 @@
       "source": "token"
     },
     {
+      "thing": "headings",
+      "value": "tight",
+      "source": "dial",
+      "axis": "tracking"
+    },
+    {
       "thing": "font",
-      "value": "\"Newsreader\", Georgia, serif",
+      "value": "\"Manrope\", system-ui, sans-serif",
       "source": "dial",
       "on": "heading"
     },
     {
       "thing": "headings",
-      "value": "medium",
+      "value": "bold",
       "source": "dial",
       "axis": "weight"
-    },
-    {
-      "thing": "headings",
-      "value": "tight",
-      "source": "dial",
-      "axis": "tracking"
     }
   ],
   "lifted": [],

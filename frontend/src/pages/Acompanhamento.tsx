@@ -9,6 +9,7 @@ import {Banner} from '@astryxdesign/core/Banner';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {Selector} from '@astryxdesign/core/Selector';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
+import {BotaoLimao, Hero} from '../visual';
 import {api} from '../api';
 import {BRL, dataHora} from '../comum';
 import {MudarSituacao} from '../ficha/Analise';
@@ -52,7 +53,8 @@ export default function Acompanhamento() {
 
   return (
     <VStack gap={5} hAlign="stretch">
-      <Heading level={1}>Acompanhamento</Heading>
+      <Hero slot="acompanhamento" rotulo="Acompanhamento" titulo="Agenda e" destaque="kanban" compacto
+        subtitulo="Sessões, prazos oficiais e internos por dia, ou as participações por situação." />
       <SegmentedControl label="Vista" value={vista} onChange={(v) => mudarQs('vista', v === 'kanban' ? 'kanban' : '')}>
         <SegmentedControlItem value="agenda" label="Calendário · Agenda" />
         <SegmentedControlItem value="kanban" label="Kanban" />
@@ -107,7 +109,7 @@ export default function Acompanhamento() {
                         <Text weight="semibold">{p.prioridade ? '★ ' : ''}{p.objeto}</Text>
                         <Text type="supporting">{dataHora(p.sessao_em)} · {p.sigiloso && !p.valor_referencia_centavos ? 'sigiloso' : BRL(p.valor_referencia_centavos)}</Text>
                         <HStack gap={1} wrap="wrap">
-                          <Button label="Abrir" size="sm" variant="primary" onClick={() => navegar(`/editais/p/${p.id}`)} />
+                          <Button label="Analisar edital" size="sm" variant="primary" onClick={() => navegar(`/editais/p/${p.id}`)} />
                           <Button label="Mudar status" size="sm" onClick={() => setMudar(p)} />
                         </HStack>
                       </VStack>

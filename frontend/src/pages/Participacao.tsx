@@ -9,6 +9,7 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import {TabList, Tab} from '@astryxdesign/core/TabList';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {api} from '../api';
+import {Avatar, Hero, TrocarLogoOrgao} from '../visual';
 import {BRL, dataHora, Fato, Situacao, useConfirmar} from '../comum';
 import Analise from '../ficha/Analise';
 import Documentacao from '../ficha/Documentacao';
@@ -49,12 +50,12 @@ export default function Participacao() {
   return (
     <VStack gap={5} hAlign="stretch">
       <HStack gap={2}><Button label="← Voltar" variant="ghost" onClick={voltar} /></HStack>
-      <VStack gap={1}>
-        <Text type="supporting">{p.cliente} · {p.orgao}</Text>
-        <Heading level={1}>Edital {p.numero}</Heading>
-        <Text>{p.objeto}</Text>
-        <HStack gap={2} wrap="wrap" vAlign="center"><Situacao s={p.situacao} arquivado={p.arquivado} />{p.prioridade && <Text weight="semibold">★ Prioridade</Text>}</HStack>
-      </VStack>
+      <Hero rotulo={`${p.cliente} · ${p.modalidade || 'Edital'}`} titulo={`Edital ${p.numero}`} compacto
+        avatar={<Avatar nome={p.orgao || 'Órgão'} url={p.orgao_logo} tamanho={76} quadrado rotulo={`Logo de ${p.orgao}`} />}
+        subtitulo={<><div style={{fontWeight: 600}}>{p.orgao}</div><div>{p.objeto}</div></>}
+        acoes={p.orgao ? <TrocarLogoOrgao orgao={p.orgao} temLogo={!!p.orgao_logo} aoMudar={carregar} /> : undefined}>
+        <div className="olivia-hero-num"><strong style={{fontSize: 18}}>{p.situacao}</strong><span>{p.prioridade ? '★ Prioridade' : 'situação atual'}</span></div>
+      </Hero>
       {aviso && <Banner status="success" title={aviso} container="card" />}
       {p.versao_considerada && p.versao_atual > p.versao_considerada && (
         <Banner status="warning" container="card" title="Republicação disponível"

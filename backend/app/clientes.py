@@ -39,7 +39,11 @@ def _dados(body):
             resp = str(uuid.UUID(str(resp)))
         except ValueError:
             return None, ("Responsável inválido.", "responsavel_id")
-    return {"nome": nome, "razao_social": str(body.get("razao_social") or "").strip()[:200] or None, "cnpj": cnpj or None,
+    from .imagens import url_valida
+    logo, ok = url_valida(body.get("logo_url"))
+    if not ok:
+        return None, ("Imagem inválida.", "logo_url")
+    return {"logo_url": logo, "nome": nome, "razao_social": str(body.get("razao_social") or "").strip()[:200] or None, "cnpj": cnpj or None,
             "contato": str(body.get("contato") or "").strip()[:120] or None, "email": email or None,
             "telefone": str(body.get("telefone") or "").strip()[:40] or None, "obs": str(body.get("obs") or "").strip()[:2000] or None,
             "responsavel_id": resp}, None
@@ -48,7 +52,7 @@ def _dados(body):
 def _cli_json(r):
     return {"id": str(r["id"]), "nome": r["nome"], "razao_social": r["razao_social"], "cnpj": r["cnpj"], "contato": r["contato"],
             "email": r["email"], "telefone": r["telefone"], "obs": r["obs"], "responsavel_id": str(r["responsavel_id"]) if r["responsavel_id"] else None,
-            "responsavel": r.get("responsavel"), "arquivado": r["arquivado"], "versao": r["versao"],
+            "responsavel": r.get("responsavel"), "logo_url": r.get("logo_url"), "arquivado": r["arquivado"], "versao": r["versao"],
             "editais_ativos": r.get("editais_ativos", 0), "documentos": r.get("documentos", 0)}
 
 
@@ -94,8 +98,8 @@ def criar(request: Request, body: dict = Body(...), u=Depends(usuario_atual)):
             return JSONResponse({"erro": "Já existe uma empresa com este nome.", "campo": "nome"}, status_code=409)
         if d["cnpj"] and c.execute("select 1 from clientes where cnpj=%s and excluido_em is null", (d["cnpj"],)).fetchone():
             return JSONResponse({"erro": "Já existe uma empresa com este CNPJ.", "campo": "cnpj"}, status_code=409)
-        r = c.execute("insert into clientes (nome, razao_social, cnpj, contato, email, telefone, obs, responsavel_id) "
-                      "values (%(nome)s,%(razao_social)s,%(cnpj)s,%(contato)s,%(email)s,%(telefone)s,%(obs)s,%(responsavel_id)s) returning id", d).fetchone()
+        r = c.execute("insert into clientes (logo_url, nome, razao_social, cnpj, contato, email, telefone, obs, responsavel_id) "
+                      "values (%(logo_url)s,%(nome)s,%(razao_social)s,%(cnpj)s,%(contato)s,%(email)s,%(telefone)s,%(obs)s,%(responsavel_id)s) returning id", d).fetchone()
         db.historico(c, u["id"], "cliente", r["id"], "cliente_criado", depois=d, ip=ip_de(request))
     return {"ok": True, "id": str(r["id"])}
 
@@ -116,8 +120,10 @@ def editar(request: Request, cid: uuid.UUID, body: dict = Body(...), u=Depends(u
             return JSONResponse({"erro": "Já existe uma empresa com este nome.", "campo": "nome"}, status_code=409)
         if d["cnpj"] and c.execute("select 1 from clientes where cnpj=%s and id<>%s and excluido_em is null", (d["cnpj"], cid)).fetchone():
             return JSONResponse({"erro": "Já existe uma empresa com este CNPJ.", "campo": "cnpj"}, status_code=409)
+        if "logo_url" not in body:
+            d["logo_url"] = atual["logo_url"]
         c.execute("update clientes set nome=%(nome)s, razao_social=%(razao_social)s, cnpj=%(cnpj)s, contato=%(contato)s, email=%(email)s, "
-                  "telefone=%(telefone)s, obs=%(obs)s, responsavel_id=%(responsavel_id)s, versao=versao+1 where id=%(id)s", {**d, "id": cid})
+                  "telefone=%(telefone)s, obs=%(obs)s, responsavel_id=%(responsavel_id)s, logo_url=%(logo_url)s, versao=versao+1 where id=%(id)s", {**d, "id": cid})
         db.historico(c, u["id"], "cliente", cid, "cliente_editado", antes={k: atual[k] for k in d if k != "responsavel_id"},
                      depois={k: v for k, v in d.items() if k != "responsavel_id"}, ip=ip_de(request))
     return {"ok": True}

@@ -10,6 +10,7 @@ import {Table} from '@astryxdesign/core/Table';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
+import {Avatar, BotaoLimao, Hero} from '../visual';
 import {api} from '../api';
 import {data, Fato, useConfirmar} from '../comum';
 import ClienteForm from './ClienteForm';
@@ -43,7 +44,10 @@ export default function Cliente() {
   return (
     <VStack gap={5} hAlign="stretch">
       <HStack><Button label="← Clientes" variant="ghost" onClick={() => navegar('/clientes')} /></HStack>
-      <HStack gap={2} vAlign="center" wrap="wrap"><Heading level={1}>{c.nome}</Heading>{c.arquivado && <Badge variant="neutral" label="Arquivado" />}</HStack>
+      <Hero slot="clientes" rotulo={c.arquivado ? 'Cliente · arquivado' : 'Cliente'} titulo={c.nome} compacto
+        avatar={<Avatar nome={c.nome} url={c.logo_url} tamanho={72} quadrado />}
+        subtitulo={[c.razao_social, cnpjFmt(c.cnpj)].filter(Boolean).join(' · ') || 'Razão social e CNPJ a completar'}
+        acoes={<BotaoLimao rotulo="Editar cliente" icone="✎" aoClicar={() => setEditar(true)} />} />
       {aviso && <Banner status="success" title={aviso} container="card" />}
       <Card padding={6}>
         <VStack gap={2} hAlign="stretch">

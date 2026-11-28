@@ -10,6 +10,7 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
+import {Avatar, BotaoLimao, Hero} from '../visual';
 import {api} from '../api';
 import ClienteForm from './ClienteForm';
 import {useEstreito} from '../comum';
@@ -34,10 +35,9 @@ export default function Clientes() {
 
   return (
     <VStack gap={5} hAlign="stretch">
-      <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
-        <Heading level={1}>Clientes</Heading>
-        <Button label="Adicionar cliente" variant="primary" onClick={() => setNovo(true)} />
-      </HStack>
+      <Hero slot="clientes" rotulo="Clientes" titulo="Empresas que" destaque="a Olivia representa"
+        subtitulo="Cadastro, documentos reutilizáveis e editais de cada empresa."
+        acoes={<BotaoLimao rotulo="Adicionar cliente" icone="+" aoClicar={() => setNovo(true)} />} />
       <HStack gap={3} vAlign="end" wrap="wrap">
         <div style={{flex: '1 1 260px'}}><TextInput label="Buscar cliente" type="search" value={busca} onChange={setBusca} placeholder="Empresa, contato ou CNPJ" /></div>
         <SegmentedControl label="Ativos ou arquivados" value={arquivados ? 'arq' : 'atv'} onChange={(v) => setQs(v === 'arq' ? {arquivados: '1'} : {})}>
@@ -51,7 +51,7 @@ export default function Clientes() {
             {dados.itens.map((c: any) => (
               <Card key={c.id} padding={4}>
                 <VStack gap={2} hAlign="stretch">
-                  <Text weight="semibold">{c.nome}</Text>
+                  <HStack gap={2} vAlign="center"><Avatar nome={c.nome} url={c.logo_url} tamanho={36} quadrado /><Text weight="semibold">{c.nome}</Text></HStack>
                   <Text type="supporting">{[c.contato, c.email].filter(Boolean).join(' · ') || 'Contato a cadastrar'}</Text>
                   <HStack gap={2}><Button label={`Editais (${c.editais_ativos})`} size="sm" onClick={() => navegar(`/editais?cliente=${c.id}`)} />
                     <Button label="Abrir perfil" size="sm" variant="primary" onClick={() => navegar(`/clientes/${c.id}`)} /></HStack>
@@ -62,7 +62,7 @@ export default function Clientes() {
         ) : (
           <Card padding={0}>
             <Table<any> data={dados.itens} idKey="id" hasHover columns={[
-              {key: 'nome', header: 'Empresa', renderCell: (c: any) => <VStack gap={0}><Text weight="semibold">{c.nome}</Text>{c.razao_social && <Text type="supporting">{c.razao_social}</Text>}</VStack>},
+              {key: 'nome', header: 'Empresa', renderCell: (c: any) => <HStack gap={3} vAlign="center"><Avatar nome={c.nome} url={c.logo_url} tamanho={40} quadrado /><VStack gap={0}><Text weight="semibold">{c.nome}</Text>{c.razao_social && <Text type="supporting">{c.razao_social}</Text>}</VStack></HStack>},
               {key: 'contato', header: 'Contato', renderCell: (c: any) => <Text type="supporting">{[c.contato, c.email].filter(Boolean).join(' · ') || 'A cadastrar'}</Text>},
               {key: 'resp', header: 'Responsável', renderCell: (c: any) => <Text type="supporting">{c.responsavel || '—'}</Text>},
               {key: 'editais', header: 'Editais', renderCell: (c: any) => <Button label={`Editais (${c.editais_ativos})`} size="sm" onClick={() => navegar(`/editais?cliente=${c.id}`)} />},

@@ -7,6 +7,7 @@ import {Card} from '@astryxdesign/core/Card';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Spinner} from '@astryxdesign/core/Spinner';
+import {Avatar, BotaoLimao, Hero} from '../visual';
 import {api} from '../api';
 import {BRL, data, useConfirmar} from '../comum';
 import {InvestidorForm} from './Investidores';
@@ -24,7 +25,7 @@ export function ListaProjetos({itens, navegar, vazio}: {itens: any[]; navegar: (
             <Text type="supporting">{BRL(x.valor_centavos)}{x.data_aporte ? ` · aporte em ${data(x.data_aporte)}` : ''}{x.proximo_retorno ? ` · retorno ${data(x.proximo_retorno)}` : ''}</Text></VStack>
           <HStack gap={1} vAlign="center"><Badge variant={CorInv[x.situacao]} label={x.situacao} />
             <Button label="Abrir projeto" size="sm" onClick={() => navegar(`/investidores/projeto/${x.id}`)} />
-            <Button label="Abrir edital" size="sm" variant="ghost" onClick={() => navegar(`/editais/p/${x.participacao_id}?aba=investidores`)} /></HStack>
+            <Button label="Analisar edital" size="sm" variant="ghost" onClick={() => navegar(`/editais/p/${x.participacao_id}?aba=investidores`)} /></HStack>
         </HStack>
       ))}
     </VStack>
@@ -48,8 +49,10 @@ export default function Investidor() {
   return (
     <VStack gap={5} hAlign="stretch">
       <HStack><Button label="← Carteira" variant="ghost" onClick={() => navegar('/investidores')} /></HStack>
-      <HStack gap={2} vAlign="center" wrap="wrap"><Heading level={1}>{i.nome}</Heading>{i.arquivado && <Badge variant="neutral" label="Arquivado" />}</HStack>
-      <Text type="supporting">{i.tipo}{i.email ? ` · ${i.email}` : ''}{i.telefone ? ` · ${i.telefone}` : ''}</Text>
+      <Hero slot="investidores" rotulo={i.arquivado ? 'Investidor · arquivado' : 'Investidor'} titulo={i.nome} compacto
+        avatar={<Avatar nome={i.nome} url={i.foto_url} tamanho={72} quadrado={i.tipo === 'Pessoa jurídica'} />}
+        subtitulo={`${i.tipo}${i.email ? ` · ${i.email}` : ''}${i.telefone ? ` · ${i.telefone}` : ''}`}
+        acoes={<BotaoLimao rotulo="Editar investidor" icone="✎" aoClicar={() => setEditar(true)} />} />
       {aviso && <Banner status="success" title={aviso} container="card" />}
       <HStack gap={2} wrap="wrap">
         <Button label="Editar" onClick={() => setEditar(true)} />

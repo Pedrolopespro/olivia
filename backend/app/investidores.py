@@ -58,7 +58,11 @@ def _inv_dados(body):
     doc = re.sub(r"\D", "", str(body.get("documento") or "")) or None
     if doc and len(doc) not in (11, 14):
         return None, "CPF ou CNPJ inválido."
-    return {"tipo": tipo, "nome": nome, "email": email or None, "documento": doc, "telefone": str(body.get("telefone") or "").strip()[:40] or None,
+    from .imagens import url_valida
+    foto, ok = url_valida(body.get("foto_url"))
+    if not ok:
+        return None, "Imagem inválida."
+    return {"foto_url": foto, "tipo": tipo, "nome": nome, "email": email or None, "documento": doc, "telefone": str(body.get("telefone") or "").strip()[:40] or None,
             "obs": str(body.get("obs") or "").strip()[:2000] or None}, None
 
 
@@ -71,7 +75,7 @@ SQL_INV = ("select iv.*, "
 
 
 def _iv_json(r):
-    return {"id": str(r["id"]), "tipo": r["tipo"], "nome": r["nome"], "documento": r["documento"], "email": r["email"], "telefone": r["telefone"],
+    return {"id": str(r["id"]), "foto_url": r.get("foto_url"), "tipo": r["tipo"], "nome": r["nome"], "documento": r["documento"], "email": r["email"], "telefone": r["telefone"],
             "obs": r["obs"], "arquivado": r["arquivado"], "versao": r["versao"], "total_confirmado": int(r["total_confirmado"]),
             "projetos_investidos": r["projetos_investidos"], "em_avaliacao": r["em_avaliacao"]}
 
@@ -95,7 +99,7 @@ def criar(request: Request, body: dict = Body(...), u=Depends(usuario_atual)):
     with db.conn() as c:
         if d["documento"] and c.execute("select 1 from investidores where documento=%s and excluido_em is null", (d["documento"],)).fetchone():
             return erro("Já existe um investidor com este CPF/CNPJ.", 409)
-        r = c.execute("insert into investidores (tipo, nome, documento, email, telefone, obs) values (%(tipo)s,%(nome)s,%(documento)s,%(email)s,%(telefone)s,%(obs)s) "
+        r = c.execute("insert into investidores (foto_url, tipo, nome, documento, email, telefone, obs) values (%(foto_url)s,%(tipo)s,%(nome)s,%(documento)s,%(email)s,%(telefone)s,%(obs)s) "
                       "returning id", d).fetchone()
         db.historico(c, u["id"], "investidor", r["id"], "investidor_criado", depois={"nome": d["nome"]}, ip=ip_de(request))
     return {"ok": True, "id": str(r["id"])}
@@ -114,7 +118,9 @@ def editar(request: Request, iid: uuid.UUID, body: dict = Body(...), u=Depends(u
             return erro("Outra pessoa alterou este cadastro. Recarregue para ver a versão atual.", 409, conflito=True)
         if d["documento"] and c.execute("select 1 from investidores where documento=%s and id<>%s and excluido_em is null", (d["documento"], iid)).fetchone():
             return erro("Já existe um investidor com este CPF/CNPJ.", 409)
-        c.execute("update investidores set tipo=%(tipo)s, nome=%(nome)s, documento=%(documento)s, email=%(email)s, telefone=%(telefone)s, obs=%(obs)s, "
+        if "foto_url" not in body:
+            d["foto_url"] = a["foto_url"]
+        c.execute("update investidores set tipo=%(tipo)s, nome=%(nome)s, documento=%(documento)s, email=%(email)s, telefone=%(telefone)s, obs=%(obs)s, foto_url=%(foto_url)s, "
                   "versao=versao+1 where id=%(id)s", {**d, "id": iid})
         db.historico(c, u["id"], "investidor", iid, "investidor_editado", antes={"nome": a["nome"]}, depois={"nome": d["nome"]}, ip=ip_de(request))
     return {"ok": True}
