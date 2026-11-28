@@ -18,7 +18,7 @@ from .editais import JOB_RE, IA_JOBS, _ler, _ts, centavos, chave_edital, identif
 MARCA = "legado-editais-v1"
 SITUACAO = {"interesse": "Pronto para análise", "vai_participar": "Aprovado para disputar", "proposta_enviada": "Aprovado para disputar",
             "descartado": "Não vai disputar"}
-LEGADO_URL = os.environ.get("LEGADO_URL", "https://editais.audeagencia.com.br")
+LEGADO_URL = os.environ.get("LEGADO_URL", "https://editais-antigo.audeagencia.com.br")
 
 
 def main(arquivo):

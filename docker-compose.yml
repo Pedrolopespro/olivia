@@ -25,6 +25,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@olivia-postgres-1:5432/${POSTGRES_DB}
       IA_JOBS_DIR: /ia_jobs
       ANTHROPIC_CHAT_KEY: ${ANTHROPIC_CHAT_KEY:-}   # opcional: só o assistente usa (nunca ANTHROPIC_API_KEY)
+      INTERNO_TOKEN: ${INTERNO_TOKEN}   # n8n → rotas /interno (mesmo token do robô)
+      SITE_URL: https://editais.audeagencia.com.br
     depends_on:
       postgres: { condition: service_healthy }
     volumes:

@@ -131,7 +131,8 @@ def sincronizar():
                 "insert into recebimentos (origem, job, drive_pasta_id, estado, arquivos, alertas, erro, aviso_whatsapp, identificacao, custo_usd) "
                 "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) on conflict (origem) do update set "
                 "job=excluded.job, estado=excluded.estado, arquivos=excluded.arquivos, alertas=excluded.alertas, erro=excluded.erro, "
-                "aviso_whatsapp=case when recebimentos.aviso_whatsapp like 'Reenvio%%' then recebimentos.aviso_whatsapp else excluded.aviso_whatsapp end, "
+                "aviso_whatsapp=case when recebimentos.estado<>excluded.estado and excluded.estado in ('Pronto para revisão','Aguardando correção') then 'Pendente' "
+                "else recebimentos.aviso_whatsapp end, "
                 "identificacao=excluded.identificacao, custo_usd=excluded.custo_usd, "
                 "atualizado_em=case when recebimentos.estado<>excluded.estado or recebimentos.identificacao<>excluded.identificacao then now() else recebimentos.atualizado_em end "
                 "returning (xmax = 0) as novo",
@@ -312,10 +313,11 @@ def reprocessar(request: Request, rid: uuid.UUID, u=Depends(usuario_atual)):
         r = _rec(c, rid)
         if r["arquivado"]:
             return JSONResponse({"erro": "Restaure o recebimento para reprocessar."}, status_code=409)
-        c.execute("update recebimentos set alertas = alertas || %s, atualizado_em=now() where id=%s",
-                  (Jsonb(["Reprocessamento pedido pela equipe em " + datetime.now(timezone.utc).strftime("%d/%m %H:%M") + " UTC"]), rid))
+        if not r["job"] or not r["drive_pasta_id"]:
+            return JSONResponse({"erro": "Este lote não tem a pasta do Drive registrada; reprocesse pelo n8n do robô."}, status_code=409)
+        c.execute("update recebimentos set reprocessar_pedido_em=now() where id=%s", (rid,))
         db.historico(c, u["id"], "recebimento", rid, "reprocessamento_pedido", ip=ip_de(request))
-    return {"ok": True, "aviso": "Pedido registrado. O robô reprocessa o lote na próxima rodada do n8n."}
+    return {"ok": True, "aviso": "Pedido registrado. Em até 2 minutos o n8n entrega ao robô, que baixa os arquivos de novo e refaz a análise."}
 
 
 # ---------------------------------------------------------------- conferir edital (novo ou nova versão)
