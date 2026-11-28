@@ -31,7 +31,7 @@ export default function Acompanhamento() {
   const carregar = () => {
     setErro('');
     const url = vista === 'agenda' ? `/api/agenda?${new URLSearchParams({dias, cliente, tipo})}` : `/api/kanban?${new URLSearchParams({cliente})}`;
-    api('GET', url).then(setD).catch((e) => setErro(e.message));
+    api('GET', url).then((r) => setD({...r, _vista: vista})).catch((e) => setErro(e.message));
   };
   useEffect(() => { setD(null); carregar(); }, [qs.toString()]);
   useEffect(() => { api('GET', '/api/clientes').then((r) => setClientes(r.itens.map((c: any) => ({value: c.id, label: c.nome})))).catch(() => null); }, []);
@@ -67,7 +67,7 @@ export default function Acompanhamento() {
         </>)}
       </HStack>
       {erro ? <Banner status="error" title={erro} container="card"><Button label="Tentar de novo" onClick={carregar} /></Banner>
-        : !d ? <VStack padding={8} hAlign="center"><Spinner label="Carregando" /></VStack>
+        : !d || d._vista !== vista ? <VStack padding={8} hAlign="center"><Spinner label="Carregando" /></VStack>
         : vista === 'agenda' ? (
           Object.keys(grupos).length === 0 ? <Text type="supporting">Nenhum evento neste período.</Text> : (
             <VStack gap={4} hAlign="stretch">

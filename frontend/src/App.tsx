@@ -26,6 +26,7 @@ import Investidor from './pages/Investidor';
 import Projeto from './pages/Projeto';
 import Financeiro from './pages/Financeiro';
 import Assistente from './Assistente';
+import Protecao from './Protecao';
 
 type Item = {caminho: string; rotulo: string; icone: any; etapa: string; descricao: string; admin?: boolean};
 
@@ -113,6 +114,7 @@ export default function App() {
   return (
     <AppShell sideNav={menu} contentPadding={6} height="fill">
       <div className="olivia-pagina">
+        <Protecao chave={local.pathname + local.search}>
         <Routes>
           <Route path="/" element={<VisaoGeral />} />
           <Route path="/pendencias" element={<Pendencias />} />
@@ -134,6 +136,7 @@ export default function App() {
           <Route path="/perfil" element={<MeuPerfil eu={usuario} aoMudar={carregar} />} />
           <Route path="*" element={<EmConstrucao titulo="Página não encontrada" etapa="" descricao="Use o menu ao lado para voltar." />} />
         </Routes>
+        </Protecao>
       </div>
       <Assistente admin={admin} />
     </AppShell>
