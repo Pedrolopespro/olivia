@@ -70,8 +70,8 @@ export default function Analise({pid, f, recarregar, irPara}: {pid: string; f: a
   return (
     <VStack gap={5} hAlign="stretch">
       <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
-        <Text type="supporting">A análise completa também sai em PDF, em formato de ebook: capa, sumário, etapas, gráficos e fontes.</Text>
-        <Button label="Baixar análise completa (PDF)" variant="primary" onClick={() => window.open(`/api/participacoes/${pid}/analise.pdf`, '_blank', 'noopener')} />
+        <Text type="supporting">Aqui está a leitura detalhada. Para o cliente decidir, use o resumo em PDF: 2 páginas, com gráficos.</Text>
+        <Button label="Baixar resumo em PDF" variant="primary" onClick={() => window.open(`/api/participacoes/${pid}/resumo.pdf`, '_blank', 'noopener')} />
       </HStack>
       {f.nova_versao && (
         <Banner status="warning" container="card" title={`Republicação disponível: versão ${f.nova_versao.numero}`}

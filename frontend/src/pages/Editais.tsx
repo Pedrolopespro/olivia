@@ -15,6 +15,7 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {Avatar, Hero} from '../visual';
+import {ResumoCompacto} from '../ficha/Resumo';
 import {api} from '../api';
 import {BRL, dataHora, Fato, Situacao, useConfirmar, useEstreito} from '../comum';
 
@@ -153,17 +154,7 @@ function Participacoes({dados, navegar, acao, confirmar, filtrado}: any) {
               </HStack>
               <Text>{dataHora(p.sessao_em)} · {p.sigiloso && !p.valor_referencia_centavos ? 'Valor sigiloso' : BRL(p.valor_referencia_centavos)}</Text>
               {p.exig_total > 0 && <Text type="supporting">{p.exig_validadas} de {p.exig_total} exigências validadas</Text>}
-              {resumo === p.id && (
-                <VStack gap={1} paddingBlock={2}>
-                  <Fato rotulo="Órgão" valor={p.orgao} />
-                  <Fato rotulo="Valor de referência" valor={p.sigiloso && !p.valor_referencia_centavos ? 'Sigiloso' : BRL(p.valor_referencia_centavos)} />
-                  <Fato rotulo="Abertura da sessão" valor={dataHora(p.sessao_em)} />
-                  <Fato rotulo="Critério de julgamento" valor={p.criterio} />
-                  <Fato rotulo="Lances" valor={p.disputa} />
-                  <Fato rotulo="Entrega ou início" valor={p.entrega} />
-                  <HStack paddingBlock={2}><Button label="Análise completa →" size="sm" variant="ghost" onClick={() => navegar(`/editais/p/${p.id}?aba=analise`)} /></HStack>
-                </VStack>
-              )}
+              {resumo === p.id && <ResumoCompacto pid={p.id} />}
               <HStack gap={2} wrap="wrap">
                 <Button label={resumo === p.id ? 'Fechar resumo' : 'Ver resumo'} variant="secondary" aria-expanded={resumo === p.id}
                   onClick={() => setResumo(resumo === p.id ? null : p.id)} />

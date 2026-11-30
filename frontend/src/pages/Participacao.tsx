@@ -16,7 +16,7 @@ import Documentacao from '../ficha/Documentacao';
 import Tarefas from '../ficha/Tarefas';
 import Orgao from '../ficha/Orgao';
 import InvestidoresAba from '../ficha/InvestidoresAba';
-import Relatorio from '../ficha/Relatorio';
+import Resumo from '../ficha/Resumo';
 
 const ABAS = [['resumo', 'Resumo'], ['analise', 'Análise completa'], ['docs', 'Documentação'], ['tarefas', 'Prazos e tarefas'],
   ['orgao', 'Pedidos e envios ao órgão'], ['investidores', 'Investidores vinculados'], ['historico', 'Histórico']];
@@ -29,7 +29,6 @@ export default function Participacao() {
   const aba = qs.get('aba') || 'resumo';
   const [p, setP] = useState<any>(null);
   const [f, setF] = useState<any>(null);
-  const [rel, setRel] = useState(false);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState<string>(local.state?.aviso || '');
   const {confirmar, caixa} = useConfirmar();
@@ -62,8 +61,7 @@ export default function Participacao() {
           description={`A análise considera a versão ${p.versao_considerada}; a versão atual do edital é ${p.versao_atual}. Revise condições e exigências.`} />
       )}
       <HStack gap={2} wrap="wrap">
-        <Button label="Análise completa em PDF" variant="primary" onClick={() => window.open(`/api/participacoes/${id}/analise.pdf`, '_blank', 'noopener')} />
-        <Button label="Relatório para o cliente" onClick={() => setRel(true)} />
+        <Button label="Resumo em PDF para o cliente" variant="primary" onClick={() => window.open(`/api/participacoes/${id}/resumo.pdf`, '_blank', 'noopener')} />
         <Button label={p.prioridade ? 'Retirar prioridade' : 'Marcar prioridade'} onClick={() => agir('POST', `/api/participacoes/${id}/prioridade`, p.prioridade ? 'Prioridade retirada.' : 'Marcado como prioridade.', {prioridade: !p.prioridade})} />
         <Button label={p.arquivado ? 'Restaurar' : 'Arquivar'} onClick={() => p.arquivado ? agir('POST', `/api/participacoes/${id}/restaurar`, 'Participação restaurada.')
           : confirmar('Arquivar participação?', `${p.numero} · ${p.cliente} sai do acompanhamento ativo.`, 'Arquivar', () => agir('POST', `/api/participacoes/${id}/arquivar`, 'Participação arquivada.'), false)} />
@@ -75,9 +73,11 @@ export default function Participacao() {
         {ABAS.map(([v, l]) => <Tab key={v} value={v} label={l} />)}
       </TabList>
       {aba === 'resumo' ? (
+        <VStack gap={5} hAlign="stretch">
+        <Resumo pid={id!} irPara={(a) => irPara(a)} />
+        <details className="olivia-dados-cadastrados"><summary>Dados cadastrados do edital</summary>
         <Card padding={6}>
           <VStack gap={2} hAlign="stretch">
-            <Heading level={2}>Resumo do edital</Heading>
             <Fato rotulo="Cliente" valor={p.cliente} />
             <Fato rotulo="Órgão" valor={p.orgao} />
             <Fato rotulo="Modalidade e número" valor={`${p.modalidade || ''} ${p.numero || ''}`} />
@@ -92,6 +92,8 @@ export default function Participacao() {
             <HStack paddingBlock={2}><Button label="Ver análise completa →" variant="primary" onClick={() => setQs({aba: 'analise'}, {replace: true})} /></HStack>
           </VStack>
         </Card>
+        </details>
+        </VStack>
       ) : aba === 'analise' && f ? (
         <Analise pid={id!} f={f} recarregar={carregar} irPara={irPara} />
       ) : aba === 'docs' && f ? (
@@ -112,7 +114,6 @@ export default function Participacao() {
       ) : (
         <InvestidoresAba pid={id!} arquivada={p.arquivado} />
       )}
-      {rel && <Relatorio p={p} f={f} aoFechar={() => setRel(false)} />}
       {caixa}
     </VStack>
   );
