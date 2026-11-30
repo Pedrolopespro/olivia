@@ -57,13 +57,20 @@ def sair(tok):
         c.execute("delete from sessoes where token_hash=%s", (hash_token(tok),))
 
 
+# Fase de teste: SEM_SENHA=1 (no docker-compose) entra direto como o primeiro administrador ativo.
+# Para voltar a pedir senha, tire a variável do compose e recrie o contêiner.
+SEM_SENHA = os.environ.get("SEM_SENHA") == "1"
+
+
 def usuario_atual(request: Request):
     tok = request.cookies.get(COOKIE)
-    if not tok:
-        raise HTTPException(401, "Sessão expirada. Entre de novo.")
+    u = None
     with db.conn() as c:
-        u = c.execute("select u.id, u.nome, u.email, u.perfil, u.foto_url from sessoes s join usuarios u on u.id=s.usuario_id "
-                      "where s.token_hash=%s and s.expira_em > now() and u.ativo", (hash_token(tok),)).fetchone()
+        if tok:
+            u = c.execute("select u.id, u.nome, u.email, u.perfil, u.foto_url from sessoes s join usuarios u on u.id=s.usuario_id "
+                          "where s.token_hash=%s and s.expira_em > now() and u.ativo", (hash_token(tok),)).fetchone()
+        if u is None and SEM_SENHA:
+            u = c.execute("select id, nome, email, perfil, foto_url from usuarios where ativo and perfil='admin' order by criado_em limit 1").fetchone()
     if not u:
         raise HTTPException(401, "Sessão expirada. Entre de novo.")
     return u

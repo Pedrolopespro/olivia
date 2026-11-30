@@ -88,7 +88,7 @@ export default function App() {
       header={
         <SideNavHeading
           heading="Olivia"
-          subheading={usuario.nome}
+          subheading={(usuario as any).sem_senha ? `${usuario.nome} · modo teste, sem senha` : usuario.nome}
           headingHref="/"
           icon={<img src="/favicon.svg" alt="" width={24} height={24} />}
         />
@@ -100,7 +100,7 @@ export default function App() {
           ))}
           {admin && <SideNavItem label="Configurações" href="/configuracoes" icon={Settings} isSelected={ativo('/configuracoes')} />}
           <SideNavItem label="Meu perfil" href="/perfil" icon={UserRound} isSelected={ativo('/perfil')} />
-          <SideNavItem label="Sair" icon={LogOut} onClick={sair} />
+          {!(usuario as any).sem_senha && <SideNavItem label="Sair" icon={LogOut} onClick={sair} />}
         </SideNavSection>
       }>
       <SideNavSection title="Operação" isHeaderHidden>

@@ -86,7 +86,7 @@ def logout(request: Request):
 
 @app.get("/api/eu")
 def eu(u=Depends(usuario_atual)):
-    return {**u, "id": str(u["id"])}
+    return {**u, "id": str(u["id"]), "sem_senha": auth.SEM_SENHA}
 
 
 @app.put("/api/eu")
