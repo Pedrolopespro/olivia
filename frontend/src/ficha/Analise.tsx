@@ -69,6 +69,10 @@ export default function Analise({pid, f, recarregar, irPara}: {pid: string; f: a
 
   return (
     <VStack gap={5} hAlign="stretch">
+      <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
+        <Text type="supporting">A análise completa também sai em PDF, em formato de ebook: capa, sumário, etapas, gráficos e fontes.</Text>
+        <Button label="Baixar análise completa (PDF)" variant="primary" onClick={() => window.open(`/api/participacoes/${pid}/analise.pdf`, '_blank', 'noopener')} />
+      </HStack>
       {f.nova_versao && (
         <Banner status="warning" container="card" title={`Republicação disponível: versão ${f.nova_versao.numero}`}
           description={(f.nova_versao.mudancas || []).map((m: any) => `${m.campo} mudou`).join(' · ') || 'Revise as condições e as exigências atingidas.'}>
@@ -118,7 +122,7 @@ export default function Analise({pid, f, recarregar, irPara}: {pid: string; f: a
           <VStack gap={3} hAlign="stretch">
             <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
               <Heading level={3}>Itens e preços estimados</Heading>
-              {f.tem_planilha && <Button label="Baixar planilha (Excel)" href={`/api/participacoes/${pid}/planilha.xlsx`} />}
+              {f.tem_planilha && <Button label="Baixar planilha (Excel)" onClick={() => window.open(`/api/participacoes/${pid}/planilha.xlsx`, '_blank', 'noopener')} />}
             </HStack>
             <div style={{overflowX: 'auto'}}>
               <table className="olivia-tabela">

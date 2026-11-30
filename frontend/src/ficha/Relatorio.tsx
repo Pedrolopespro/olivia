@@ -28,12 +28,14 @@ export default function Relatorio({p, f, aoFechar, investimento}: {p: any; f: an
 
   const gerar = async () => {
     setErro('');
+    const janela = window.open('', '_blank');  // aberta no clique: o navegador não bloqueia como pop-up
+    janela?.document.write('<p style="font:14px system-ui;margin:40px">Preparando o relatório…</p>');
     try {
       const r = await api('POST', '/api/relatorios', {participacao_id: investimento ? undefined : p.id, investimento_id: investimento?.id, tipo,
         destinatario: investimento ? investimento.investidor : p.cliente, campos: {documentacao: docs}});
       setRegistro(r);
-      setTimeout(() => imprimirElemento('olivia-relatorio', `${tipo} · ${p.numero}`), 50);
-    } catch (e: any) { setErro(e.message); }
+      setTimeout(() => imprimirElemento('olivia-relatorio', `${tipo} · ${p.numero}`, janela), 50);
+    } catch (e: any) { janela?.close(); setErro(e.message); }
   };
 
   return (
