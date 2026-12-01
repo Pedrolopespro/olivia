@@ -6,6 +6,7 @@ GET  /interno/reprocessar         → lotes que a equipe pediu para reprocessar
 POST /interno/reprocessar/confirmar → o robô aceitou: o lote volta para 'Em processamento'
 GET  /interno/manha               → agenda do dia para o grupo (sessões, prazos, fila, pendências)
 """
+import threading
 import hmac, os, uuid
 from datetime import datetime, timedelta, timezone
 
@@ -17,6 +18,23 @@ from .editais import sincronizar
 router = APIRouter()
 BRT = timezone(timedelta(hours=-3))
 SITE = os.environ.get("SITE_URL", "https://editais.audeagencia.com.br").rstrip("/")
+
+
+_LOGOS = threading.Lock()
+
+
+def _logos_em_segundo_plano():
+    """Logo oficial dos órgãos novos (Wikidata), sem atrasar o aviso: roda numa thread, um lote por vez."""
+    def rodar():
+        try:
+            from .logos import buscar_pendentes
+            buscar_pendentes()
+        except Exception:
+            pass
+        finally:
+            _LOGOS.release()
+    if _LOGOS.acquire(blocking=False):
+        threading.Thread(target=rodar, daemon=True).start()
 
 
 def _so_interno(request: Request):
@@ -35,6 +53,7 @@ def _dh(d):
 def avisos(request: Request):
     _so_interno(request)
     sincronizar()
+    _logos_em_segundo_plano()
     out = []
     with db.conn() as c:
         for r in c.execute("select * from recebimentos where excluido_em is null and not arquivado and estado in ('Pronto para revisão','Aguardando correção') "

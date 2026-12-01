@@ -14,7 +14,7 @@ import {Table, pixel, proportional} from '@astryxdesign/core/Table';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
-import {Avatar, Hero} from '../visual';
+import {Avatar, Hero, TrocarLogoOrgao} from '../visual';
 import Preview from '../ficha/Preview';
 import {api} from '../api';
 import {BRL, dataHora, Fato, Situacao, useConfirmar, useEstreito} from '../comum';
@@ -104,7 +104,7 @@ export default function Editais() {
       ) : modo === 'recebidos' ? (
         <Recebidos dados={dados} navegar={navegar} acao={acao} confirmar={confirmar} />
       ) : (
-        <Participacoes dados={dados} navegar={navegar} acao={acao} confirmar={confirmar} filtrado={!!(filtro.q || filtro.cliente || filtro.situacao)} />
+        <Participacoes dados={dados} navegar={navegar} acao={acao} confirmar={confirmar} filtrado={!!(filtro.q || filtro.cliente || filtro.situacao)} recarregar={carregar} />
       )}
       {dados && dados.total > dados.por_pagina && (
         <Pagination page={filtro.pagina} totalItems={dados.total} pageSize={dados.por_pagina} onChange={(p) => mudar({pagina: p}, true)} />
@@ -114,7 +114,7 @@ export default function Editais() {
   );
 }
 
-function Participacoes({dados, navegar, acao, confirmar, filtrado}: any) {
+function Participacoes({dados, navegar, acao, confirmar, filtrado, recarregar}: any) {
   const [resumo, setResumo] = useState<string | null>(null);
   if (!dados.itens.length) {
     return <EmptyState title={filtrado ? 'Nenhum edital encontrado' : 'Nenhuma participação ainda'}
@@ -148,6 +148,10 @@ function Participacoes({dados, navegar, acao, confirmar, filtrado}: any) {
                 ]} />
               </HStack>
               <Text type="supporting">{p.orgao}</Text>
+              {!p.orgao_logo && p.orgao && (
+                <div className="olivia-logo-falta"><span>Logo do órgão pendente</span>
+                  <TrocarLogoOrgao orgao={p.orgao} temLogo={false} aoMudar={recarregar} variante="cartao" /></div>
+              )}
               <HStack gap={2} wrap="wrap" vAlign="center">
                 <Situacao s={p.situacao} arquivado={p.arquivado} />
                 {p.prioridade && <Text type="supporting" weight="semibold">★ Prioridade</Text>}

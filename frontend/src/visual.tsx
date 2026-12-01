@@ -40,7 +40,8 @@ const iniciais = (nome: string) => {
 export function Avatar({nome, url, tamanho = 40, quadrado = false, rotulo}: {nome: string; url?: string | null; tamanho?: number; quadrado?: boolean; rotulo?: string}) {
   const [falhou, setFalhou] = useState(false);
   const estilo = {width: tamanho, height: tamanho, borderRadius: quadrado ? Math.round(tamanho * 0.28) : '50%', fontSize: Math.max(11, Math.round(tamanho * 0.36))};
-  if (url && !falhou) return <img className="olivia-avatar" src={url} alt={rotulo || nome} style={estilo} onError={() => setFalhou(true)} />;
+  // quadrado = logo de órgão/empresa: inteiro, sobre fundo branco (logo largo não pode ser cortado); redondo = foto de pessoa
+  if (url && !falhou) return <img className={`olivia-avatar${quadrado ? ' logo' : ''}`} src={url} alt={rotulo || nome} style={estilo} onError={() => setFalhou(true)} />;
   return <span className="olivia-avatar" role="img" aria-label={rotulo || nome} style={{...estilo, background: degradeDe(nome)}}>{iniciais(nome)}</span>;
 }
 
@@ -132,7 +133,7 @@ export function Mostrador({slot, titulo, numero, legenda, children}: {slot: stri
 }
 
 /** Botão (para o hero) que envia o logo do órgão; vale para todos os editais do mesmo órgão. */
-export function TrocarLogoOrgao({orgao, temLogo, aoMudar}: {orgao: string; temLogo: boolean; aoMudar: () => void}) {
+export function TrocarLogoOrgao({orgao, temLogo, aoMudar, variante = 'hero'}: {orgao: string; temLogo: boolean; aoMudar: () => void; variante?: 'hero' | 'cartao'}) {
   const entrada = useRef<HTMLInputElement>(null);
   const [estado, setEstado] = useState('');
   const salvar = async (url: string | null) => {
@@ -149,9 +150,9 @@ export function TrocarLogoOrgao({orgao, temLogo, aoMudar}: {orgao: string; temLo
   return (
     <>
       <input ref={entrada} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => escolher(e.target.files?.[0])} />
-      <button type="button" className="olivia-fantasma" onClick={() => entrada.current?.click()}>{temLogo ? 'Trocar logo do órgão' : 'Enviar logo do órgão'}</button>
+      <button type="button" className={variante === 'cartao' ? 'olivia-logo-enviar' : 'olivia-fantasma'} onClick={() => entrada.current?.click()}>{temLogo ? 'Trocar logo do órgão' : 'Enviar logo do órgão'}</button>
       {temLogo && <button type="button" className="olivia-fantasma" onClick={() => salvar(null).then(aoMudar).catch((e) => setEstado(e.message))}>Remover logo</button>}
-      {estado && <span style={{fontSize: 13, color: 'rgba(255,255,255,.85)'}}>{estado}</span>}
+      {estado && <span style={{fontSize: 13, color: variante === 'cartao' ? 'var(--color-text-secondary)' : 'rgba(255,255,255,.85)'}}>{estado}</span>}
     </>
   );
 }
