@@ -35,7 +35,7 @@ export default function Recebido() {
     const forte = (rr?.candidatos || []).find((c: any) => /^mesmo órgão|^provavelmente/.test(c.motivo));
     return forte ? {decisao: 'nova_versao', edital_id: forte.id} : {decisao: 'novo_edital', edital_id: ''};
   };
-  const abrirVinculo = (rr: any = r) => setVincular({etapa: rr.edital_id ? 'escolher' : 'identidade', cliente: '', ...sugestao(rr)});
+  const abrirVinculo = (rr: any = r) => setVincular({etapa: rr.edital_id ? 'escolher' : 'identidade', cliente: rr.cliente_sugerido?.id || '', ...sugestao(rr)});
   useEffect(() => {
     if (r && qs.get('vincular') === '1' && r.estado === 'Pronto para revisão' && !r.arquivado && !vincular) { abrirVinculo(r); setQs({}, {replace: true}); }
   }, [r]);
@@ -70,6 +70,10 @@ export default function Recebido() {
         <VStack gap={3} hAlign="stretch">
           <Heading level={2}>Dados da origem</Heading>
           <Text type="supporting">{ide.fonte || 'Sem extração automática'}. Confira com o edital antes de vincular.</Text>
+          {r.cliente_pasta && (r.cliente_sugerido
+            ? <Text type="supporting">Pasta do cliente no Drive: <b>{r.cliente_pasta}</b> → já vem selecionado como <b>{r.cliente_sugerido.nome}</b> ao vincular.</Text>
+            : <Banner status="warning" container="card" title={`Pasta do cliente no Drive: ${r.cliente_pasta}`}
+                description="Nenhum cliente cadastrado na Olivia tem esse nome. Cadastre o cliente ou escolha outro ao vincular." />)}
           <Fato rotulo="Órgão" valor={ide.orgao} />
           <Fato rotulo="Modalidade e número" valor={[ide.modalidade, ide.numero].filter(Boolean).join(' ')} />
           <Fato rotulo="Processo · UASG" valor={[ide.processo, ide.uasg].filter(Boolean).join(' · ')} />

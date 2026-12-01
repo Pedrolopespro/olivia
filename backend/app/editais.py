@@ -140,16 +140,16 @@ def sincronizar():
             pasta = est.get("drive_pasta_id")
             origem = f"drive:{pasta}" if pasta else f"robo:{job}"
             r = c.execute(
-                "insert into recebimentos (origem, job, drive_pasta_id, estado, arquivos, alertas, erro, aviso_whatsapp, identificacao, custo_usd) "
-                "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) on conflict (origem) do update set "
-                "job=excluded.job, estado=excluded.estado, arquivos=excluded.arquivos, alertas=excluded.alertas, erro=excluded.erro, "
+                "insert into recebimentos (origem, job, drive_pasta_id, estado, arquivos, alertas, erro, aviso_whatsapp, identificacao, custo_usd, cliente_pasta) "
+                "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) on conflict (origem) do update set "
+                "job=excluded.job, estado=excluded.estado, cliente_pasta=coalesce(excluded.cliente_pasta, recebimentos.cliente_pasta), arquivos=excluded.arquivos, alertas=excluded.alertas, erro=excluded.erro, "
                 "aviso_whatsapp=case when recebimentos.estado<>excluded.estado and excluded.estado in ('Pronto para revisão','Aguardando correção') then 'Pendente' "
                 "else recebimentos.aviso_whatsapp end, "
                 "identificacao=excluded.identificacao, custo_usd=excluded.custo_usd, "
                 "atualizado_em=case when recebimentos.estado<>excluded.estado or recebimentos.identificacao<>excluded.identificacao then now() else recebimentos.atualizado_em end "
                 "returning (xmax = 0) as novo",
                 (origem, job, pasta, estado, Jsonb(arquivos), Jsonb(alertas), erro, aviso,
-                 Jsonb(identificacao_de(painel)), custo)).fetchone()
+                 Jsonb(identificacao_de(painel)), custo, (est.get("cliente_pasta") or "").strip() or None)).fetchone()
             n += 1
             if r["novo"]:
                 db.historico(c, None, "recebimento", origem, "recebido", origem="robo", depois={"estado": estado, "job": job})
@@ -205,12 +205,32 @@ def _ed_json(e):
             "versao_atual": e.get("versao_atual")}
 
 
+def cliente_da_pasta(clientes, pasta):
+    """Cliente cadastrado que corresponde ao nome da pasta do Drive (sem acento, maiúsculas e plural; ex.:
+    "ELEGANCE CONFECÇÃO" → "Elegance Confecções", "ÓTICA ANNA" → "ÓTICA ANNA SANTANA"). Só devolve se for único."""
+    if not pasta:
+        return None
+    pal = lambda s: [w[:6] for w in re.findall(r"[a-z0-9]+", _sem_acento(s)) if len(w) > 1 and w not in ("ltda", "me", "epp", "eireli", "sa", "adv")]
+    alvo = pal(pasta)
+    if not alvo:
+        return None
+    achados = []
+    for cl in clientes:
+        nome = pal(cl["nome"])
+        if alvo == nome or (all(w in nome for w in alvo)) or (nome and all(w in alvo for w in nome)):
+            achados.append(cl)
+    return achados[0] if len(achados) == 1 else None
+
+
 def _rec_json(r, c=None):
     ide = r["identificacao"] or {}
     out = {"id": str(r["id"]), "origem": r["origem"], "estado": r["estado"], "arquivos": r["arquivos"], "alertas": r["alertas"],
            "erro": r["erro"], "aviso_whatsapp": r["aviso_whatsapp"], "identificacao": ide, "edital_id": str(r["edital_id"]) if r["edital_id"] else None,
            "decisao": r["decisao"], "deixado_para_depois": r["deixado_para_depois"], "arquivado": r["arquivado"],
-           "atualizado_em": r["atualizado_em"].isoformat(), "criado_em": r["criado_em"].isoformat()}
+           "atualizado_em": r["atualizado_em"].isoformat(), "criado_em": r["criado_em"].isoformat(), "cliente_pasta": r.get("cliente_pasta")}
+    if c is not None and r.get("cliente_pasta"):
+        cl = cliente_da_pasta(c.execute("select id, nome from clientes where excluido_em is null").fetchall(), r["cliente_pasta"])
+        out["cliente_sugerido"] = {"id": str(cl["id"]), "nome": cl["nome"]} if cl else None
     if c is not None and r["edital_id"]:
         out["vinculos"] = [{"participacao_id": str(x["id"]), "cliente": x["nome"], "situacao": x["situacao"]} for x in c.execute(
             "select p.id, cl.nome, p.situacao from participacoes p join clientes cl on cl.id=p.cliente_id "

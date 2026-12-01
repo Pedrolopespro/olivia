@@ -182,6 +182,7 @@ function Recebidos({dados, navegar, acao, confirmar}: any) {
             <VStack gap={2} hAlign="stretch">
               <Text weight="semibold">{r.identificacao.modalidade || 'Modalidade a confirmar'} {r.identificacao.numero || ''}</Text>
               <Text type="supporting">{r.identificacao.orgao || 'Órgão a confirmar'}</Text>
+              {r.cliente_pasta && <Text type="supporting" weight="semibold">Cliente: {r.cliente_sugerido?.nome || `${r.cliente_pasta} (sem cadastro)`}</Text>}
               <Text>{r.identificacao.objeto_curto || r.identificacao.objeto || r.arquivos?.[0] || ''}</Text>
               <HStack gap={2} wrap="wrap"><Situacao s={r.estado} arquivado={r.arquivado} />
                 {r.vinculos?.length ? <Text type="supporting">Vinculado a {r.vinculos.map((v: any) => v.cliente).join(', ')}</Text> : null}</HStack>
@@ -206,6 +207,7 @@ function Recebidos({dados, navegar, acao, confirmar}: any) {
               <Text weight="semibold">{r.identificacao.modalidade || 'Modalidade a confirmar'} {r.identificacao.numero || ''}</Text>
               <Text type="supporting">{r.identificacao.orgao || 'Órgão a confirmar'}</Text>
               <Text type="supporting">{r.identificacao.objeto_curto || r.identificacao.objeto || r.arquivos?.[0] || ''}</Text>
+              {r.cliente_pasta && <Text type="supporting" weight="semibold">Cliente: {r.cliente_sugerido?.nome || `${r.cliente_pasta} (sem cadastro)`}</Text>}
             </VStack>)},
           {key: 'estado', header: 'Situação', renderCell: (r: any) => (
             <VStack gap={1}>

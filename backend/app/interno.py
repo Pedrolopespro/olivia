@@ -52,7 +52,8 @@ def avisos(request: Request):
                     sess = None
             nome = f"{i.get('modalidade') or 'Edital'} {i.get('numero') or ''}".strip()
             if r["estado"] == "Pronto para revisão":
-                texto = (f"📥 *Edital pronto para revisão*\n{nome} · {i.get('orgao') or 'órgão a confirmar'}\n{i.get('objeto_curto') or i.get('objeto') or ''}\n"
+                cli = f"Cliente: {r['cliente_pasta']}\n" if r.get("cliente_pasta") else ""
+                texto = (f"📥 *Edital pronto para revisão*\n{cli}{nome} · {i.get('orgao') or 'órgão a confirmar'}\n{i.get('objeto_curto') or i.get('objeto') or ''}\n"
                          f"Sessão: {_dh(sess)}\n\nRevisar e vincular ao cliente: {SITE}/editais/recebidos/{r['id']}?vincular=1")
             else:
                 texto = (f"⚠️ *Edital com problema no processamento*\n{nome or (r['arquivos'] or ['lote'])[0]}\nMotivo: {(r['erro'] or 'ver na fila')[:300]}\n\n"
