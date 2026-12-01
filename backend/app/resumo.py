@@ -1,37 +1,43 @@
-"""Resumo para decisão: a mesma lógica alimenta o painel (JSON) e o PDF curto do cliente.
+"""Resumo para o cliente: página própria e PDF com o mesmo HTML (WeasyPrint).
 
-Raciocínio, nesta ordem: veredito → quanto vale → quando → onde cuidar → riscos → o que pedem → próximo passo.
+Os 18 campos que o cliente leigo precisa para decidir. Origem dos dados, nesta ordem:
+1. saida/resumo_cliente.json do robô (etapa com Opus: consolida os fatos conferidos em linguagem simples);
+2. sem ela, os fatos conferidos (fatos_verificados.json), primeiro valor com citação;
+3. sem robô (edital importado), os dados cadastrados na Olivia.
+Datas, dias restantes, valores e planilha vêm sempre de código.
 
-GET /api/participacoes/{pid}/resumo      → JSON para o painel animado
-GET /api/participacoes/{pid}/resumo.pdf  → PDF de 2 páginas para o cliente (sem cálculo de lance nem notas internas)
+GET /resumo-cliente/{pid}                 → página (tela)
+GET /api/participacoes/{pid}/resumo.pdf   → o mesmo HTML em PDF
+GET /api/participacoes/{pid}/resumo       → JSON (Preview da lista de editais)
 """
-import io, os, re, uuid
+import html, json, os, re, uuid
 from datetime import date, datetime, timedelta, timezone
-from xml.sax.saxutils import escape
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import Response
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle
-from reportlab.lib.units import mm
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.pdfgen import canvas as rl_canvas
-from reportlab.platypus import Paragraph
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from . import db
 from .auth import ip_de, usuario_atual
+from .editais import IA_JOBS
+from .imagens import PASTA as PASTA_IMAGENS, chave_orgao
 
 router = APIRouter()
 BRT = timezone(timedelta(hours=-3))
+AQUI = os.path.dirname(os.path.abspath(__file__))
+FONTES = os.path.join(AQUI, "fontes")
+MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+MAX_ITENS = 40
 
-NIVEIS = {"participar": "Participar", "participar_com_cuidado": "Participar com cuidado", "nao_participar": "Não participar"}
-GRAV = {"alta": "alta", "alto": "alta", "media": "media", "média": "media", "medio": "media", "médio": "media", "baixa": "baixa", "baixo": "baixa"}
-DINHEIRO = re.compile(r"(?:R\$\s*)?(\d{1,3}(?:\.\d{3})+,\d{2})")
+
+# ============================================================ dados
+def _ler(p, padrao=None):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return padrao
 
 
-# ============================================================ lógica
 def _dia(v):
     if not v:
         return None
@@ -44,518 +50,439 @@ def _dia(v):
     return d
 
 
-def _estado(dias):
-    return "vencido" if dias < 0 else "hoje" if dias == 0 else "urgente" if dias <= 3 else "ok"
-
-
-def _frase(t, limite=150, primeira=True):
-    t = re.sub(r"\s+", " ", str(t or "")).strip().rstrip(";")
-    m = re.match(r"(.+?\.)(\s|$)", t) if primeira else None
-    t = m.group(1) if m and len(m.group(1)) >= 40 else t
-    return t if len(t) <= limite else t[:limite - 1].rsplit(" ", 1)[0] + "…"
-
-
-def _dinheiro(s):
-    return float(s.replace(".", "").replace(",", "."))
-
-
-def _secao(dados, chave):
-    return next((s for s in dados.get("secoes") or [] if isinstance(s, dict) and s.get("id") == chave), None)
-
-
-def _conta_itens(sec):
-    n = 0
-    for b in (sec or {}).get("blocos") or []:
-        n += len(b.get("itens") or []) if b.get("tipo") == "lista" else len(b.get("linhas") or []) if b.get("tipo") == "tabela" else 0
-    return n
-
-
-def calcular(p, dados, exig, tarefas, hoje=None):
-    dados = dados or {}
-    jul = dados.get("julgamento") or {}
-    ide = dados.get("identificacao") or {}
-    hoje = hoje or datetime.now(BRT).date()
-    val = dados.get("valores") or {}
-
-    # 1. veredito
-    v = jul.get("veredito") or {}
-    risco = GRAV.get(str(v.get("risco") or "").lower())
-    veredito = {"nivel": v.get("nivel"), "rotulo": NIVEIS.get(v.get("nivel"), "Em análise"), "risco": risco, "texto": v.get("txt") or dados.get("lead") or ""}
-
-    # 2. quanto vale
-    sig = bool(p.get("sigiloso")) and not p.get("valor_referencia_centavos")
-    total = (p["valor_referencia_centavos"] / 100) if p.get("valor_referencia_centavos") else (val.get("referencia") or None)
-    meses = int(val.get("vigencia_meses") or (dados.get("servico") or {}).get("vigencia_meses") or 0) or None
-    mensal = round(total / meses, 2) if total and meses and meses > 1 else None
-    fatias = []
-    for s in dados.get("secoes") or []:
-        for b in (s or {}).get("blocos") or []:
-            if b.get("tipo") == "barras" and str(b.get("unidade") or "").startswith("R$") and not fatias:
-                fatias = [{"rotulo": x.get("rotulo"), "valor": float(x.get("valor") or 0)} for x in b.get("dados") or []
-                          if x.get("valor") and not re.match(r"\s*(valor\s+)?total", str(x.get("rotulo") or ""), re.I)]
-    if not fatias:
-        fatias = [{"rotulo": f"Item {x.get('item')}", "valor": float(x["preco_total"])} for x in (dados.get("planilha") or {}).get("itens") or [] if x.get("preco_total")]
-    soma = sum(f["valor"] for f in fatias) or 0
-    n_itens = len(fatias)
-    for f in fatias:
-        f["pct"] = round(100 * f["valor"] / soma, 1) if soma else 0
-    fatias.sort(key=lambda f: -f["valor"])
-    if len(fatias) > 5:  # mais de 5 fatias viram "Outros"
-        resto = fatias[4:]
-        fatias = fatias[:4] + [{"rotulo": f"Outros {len(resto)} itens", "valor": sum(f["valor"] for f in resto), "pct": round(sum(f["pct"] for f in resto), 1)}]
-    referencias = []
-    lance = dados.get("lance") or {}
-    if total and lance.get("garantia_contrato_pct"):
-        base = mensal * 12 if mensal and meses and meses >= 12 else total
-        referencias.append({"rotulo": f"Garantia de {lance['garantia_contrato_pct']}%", "valor": round(base * lance["garantia_contrato_pct"] / 100, 2)})
-    fin = _secao(dados, "habilitacao_financeira")
-    for b in (fin or {}).get("blocos") or []:
-        for linha in b.get("linhas") or [] if b.get("tipo") == "tabela" else []:
-            nome = str(linha[0] if linha else "")
-            achados = [_dinheiro(m) for m in DINHEIRO.findall(" ".join(map(str, linha[1:])))]
-            if achados and re.search(r"capital circulante|patrim[oô]nio l[ií]quido|capital social", nome, re.I):
-                rot = "Capital de giro exigido" if re.search(r"circulante", nome, re.I) else "Patrimônio líquido exigido" if re.search(r"patrim", nome, re.I) else "Capital social exigido"
-                referencias.append({"rotulo": rot, "valor": max(achados), "ate": len(achados) > 1})
-    referencias = sorted({r["rotulo"]: r for r in referencias}.values(), key=lambda r: -r["valor"])[:3]
-    for r in referencias:
-        r["mes"] = int(-(-r["valor"] // mensal)) if mensal else None  # mês em que o faturamento acumulado cobre o valor
-    valor = {"total": total, "sigiloso": sig, "meses": meses, "mensal": mensal, "fatias": fatias, "itens": n_itens, "referencias": referencias}
-
-    # 3. quando
-    pz = dados.get("prazos") or {}
-    eventos = []
-    esc_, imp = pz.get("prazo_esclarecimento") or {}, pz.get("prazo_impugnacao") or {}
-    if esc_.get("data_limite") and esc_.get("data_limite") == imp.get("data_limite"):
-        eventos.append({"rotulo": "Perguntas e impugnação", "quando": esc_["data_limite"], "tipo": "perguntas"})
-    else:
-        for x, r in ((esc_, "Pedido de esclarecimento"), (imp, "Impugnação")):
-            if x.get("data_limite"):
-                eventos.append({"rotulo": r, "quando": x["data_limite"], "tipo": "perguntas"})
-    sessao = p.get("sessao_em") or pz.get("sessao_em")
-    if sessao:
-        s = sessao if isinstance(sessao, datetime) else datetime.fromisoformat(str(sessao))
-        s = s.astimezone(BRT) if s.tzinfo else s
-        eventos.append({"rotulo": "Sessão de disputa", "quando": s.date().isoformat(), "hora": s.strftime("%H:%M") if s.hour or s.minute else None, "tipo": "sessao"})
-    for t in tarefas or []:
-        if t.get("concluida_em") or t.get("cancelada_em") or not t.get("vence_em") or re.search(r"impugna|esclarec", t.get("nome") or "", re.I):
-            continue
-        if len([e for e in eventos if e["tipo"] == "tarefa"]) < 2:
-            eventos.append({"rotulo": t["nome"], "quando": _dia(t["vence_em"]).isoformat(), "tipo": "tarefa"})
-    for e in eventos:
-        e["dias"] = (_dia(e["quando"]) - hoje).days
-        e["estado"] = _estado(e["dias"])
-    eventos.sort(key=lambda e: e["quando"])
-
-    # 4. onde cuidar (no máximo 3)
-    cuidados = [{"t": c.get("t") or "", "d": _frase(c.get("d"), 150, False)} for c in (jul.get("cuidados") or [])[:3] if isinstance(c, dict)]
-
-    # 5. riscos
-    contagem = {"alta": 0, "media": 0, "baixa": 0}
-    lista = []
-    for r in jul.get("riscos") or []:
-        if isinstance(r, dict):
-            g = GRAV.get(str(r.get("gravidade") or "").lower(), "media")
-            contagem[g] += 1
-            lista.append({"gravidade": g, "texto": _frase(r.get("risco"), 140), "fonte": r.get("fonte")})
-    lista.sort(key=lambda r: ["alta", "media", "baixa"].index(r["gravidade"]))
-    conflitos = [c for c in jul.get("conflitos") or [] if isinstance(c, dict)]
-    riscos = {"contagem": contagem, "total": sum(contagem.values()), "top": lista[:3], "conflitos": len(conflitos),
-              "conflitos_altos": sum(1 for c in conflitos if GRAV.get(str(c.get("gravidade")).lower()) == "alta"),
-              "duvidas": len(jul.get("nao_encontrado") or [])}
-
-    # 6. o que pedem / prontidão
-    ativos = [x for x in exig or [] if x.get("situacao") != "Não aplicável"]
-    por = {k: sum(1 for x in ativos if x.get("situacao") == k) for k in ("Validado", "Para conferir", "Precisa corrigir", "Faltando")}
-    pedidos = [("Declarações", len(dados.get("declaracoes") or [])), ("Qualificação técnica", _conta_itens(_secao(dados, "habilitacao_tecnica"))),
-               ("Econômico-financeira", _conta_itens(fin))]
-    prontidao = {"total": len(ativos), "por_situacao": por, "pct": round(100 * por["Validado"] / len(ativos)) if ativos else None,
-                 "pedidos": [{"rotulo": r, "qtd": n} for r, n in pedidos if n]}
-
-    # 7. próximo passo (uma ação)
-    perg = next((e for e in eventos if e["tipo"] == "perguntas" and e["dias"] >= 0), None)
-    sess = next((e for e in eventos if e["tipo"] == "sessao"), None)
-    falta = por["Faltando"] + por["Precisa corrigir"]
-    quando = lambda e: "hoje" if e["dias"] == 0 else "amanhã" if e["dias"] == 1 else f"até {_dia(e['quando']).strftime('%d/%m')}"
-    if perg and (riscos["conflitos_altos"] or riscos["duvidas"]):
-        c = next((c for c in conflitos if GRAV.get(str(c.get("gravidade")).lower()) == "alta"), None)
-        passo = {"acao": f"Enviar pedido de esclarecimento {quando(perg)}",
-                 "detalhe": _frase(c.get("o_que_fazer"), 200) if c else f"Há {riscos['duvidas']} ponto(s) que o edital não define.", "urgente": perg["dias"] <= 1}
-    elif veredito["nivel"] == "nao_participar":
-        passo = {"acao": "Registrar a decisão de não participar", "detalhe": _frase(veredito["texto"], 200), "urgente": False}
-    elif falta and sess and sess["dias"] >= 0:
-        passo = {"acao": f"Separar {falta} documento(s) que faltam", "detalhe": f"A sessão é {quando(sess).replace('até ', 'em ')}.", "urgente": sess["dias"] <= 3}
-    elif sess and sess["dias"] >= 0:
-        passo = {"acao": f"Preparar a proposta para a sessão de {_dia(sess['quando']).strftime('%d/%m')}", "detalhe": "Confira a documentação e o preço final antes da sessão.", "urgente": sess["dias"] <= 3}
-    else:
-        passo = {"acao": "Registrar o resultado da disputa", "detalhe": "A sessão já passou.", "urgente": False}
-
-    titulo = dados.get("titulo_curto") or p.get("objeto_curto") or p.get("objeto") or f"Edital {p.get('numero') or ''}"
-    return {"tem_analise": bool(jul.get("veredito") or dados.get("secoes")), "hoje": hoje.isoformat(), "titulo": titulo,
-            "numero": p.get("numero") or ide.get("numero"), "modalidade": p.get("modalidade") or ide.get("modalidade"),
-            "orgao": p.get("orgao") or ide.get("orgao"), "cliente": p.get("cliente"), "lead": dados.get("lead") or "",
-            "veredito": veredito, "valor": valor, "prazos": eventos, "cuidados": cuidados, "riscos": riscos,
-            "prontidao": prontidao, "destaques": [t for t in dados.get("tiles") or [] if isinstance(t, dict)][:4], "proximo_passo": passo}
-
-
-def _carregar(c, pid):
-    from .ficha import _part
-    p = _part(c, pid)
-    extra = c.execute("select e.valor_referencia_centavos, e.sigiloso from editais e join participacoes p on p.edital_id=e.id where p.id=%s", (pid,)).fetchone()
-    p = {**p, **(extra or {})}
-    v = c.execute("select dados from edital_versoes where id=%s", (p["versao_id"],)).fetchone() if p["versao_id"] else None
-    exig = c.execute("select situacao from exigencias where participacao_id=%s and excluido_em is null", (pid,)).fetchall()
-    tarefas = c.execute("select nome, vence_em, concluida_em, cancelada_em from tarefas where participacao_id=%s and excluido_em is null order by vence_em", (pid,)).fetchall()
-    return p, calcular(p, (v or {}).get("dados") or {}, exig, tarefas)
-
-
-@router.get("/api/participacoes/{pid}/resumo")
-def resumo_json(pid: uuid.UUID, u=Depends(usuario_atual)):
-    with db.conn() as c:
-        return _carregar(c, pid)[1]
-
-
-@router.get("/api/participacoes/{pid}/resumo.pdf")
-def resumo_pdf(request: Request, pid: uuid.UUID, u=Depends(usuario_atual)):
-    with db.conn() as c:
-        p, r = _carregar(c, pid)
-        db.historico(c, u["id"], "participacao", pid, "resumo_pdf_gerado", ip=ip_de(request))
-    nome = re.sub(r"[^A-Za-z0-9._-]+", "-", f"resumo-{p['numero'] or 'edital'}-{p['cliente']}")[:80].strip("-") + ".pdf"
-    return Response(pdf(r), media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{nome}"', "Cache-Control": "no-store"})
-
-
-# ============================================================ PDF (2 páginas, canvas)
-ESCURO, VERDE, VERDE_M, VERDE_C = (colors.HexColor(h) for h in ("#123528", "#1f4d3a", "#3f7a4f", "#8fb89a"))
-LIMAO, BEGE, BEGE_E, TEXTO, CINZA, LINHA = (colors.HexColor(h) for h in ("#c6f36b", "#f4f2eb", "#e7e2d4", "#1d211e", "#5f5d55", "#ddd8ca"))
-COR = {"alta": colors.HexColor("#b8402f"), "media": colors.HexColor("#c98a1b"), "baixa": colors.HexColor("#3f8f4e")}
-FUNDO = {"alta": colors.HexColor("#f8e6e2"), "media": colors.HexColor("#faf0dc"), "baixa": colors.HexColor("#e5f2e6")}
-ROT_G = {"alta": "Alto", "media": "Médio", "baixa": "Baixo"}
-FATIAS = [colors.HexColor(h) for h in ("#123528", "#3f7a4f", "#8fb89a", "#c9dccf", "#e7e2d4")]
-COR_NIVEL = {"participar": COR["baixa"], "participar_com_cuidado": COR["media"], "nao_participar": COR["alta"]}
-
-_DIR = "/usr/share/fonts/truetype/dejavu"
-if os.path.isfile(f"{_DIR}/DejaVuSans.ttf"):
-    pdfmetrics.registerFont(TTFont("Sans", f"{_DIR}/DejaVuSans.ttf"))
-    pdfmetrics.registerFont(TTFont("Sans-B", f"{_DIR}/DejaVuSans-Bold.ttf"))
-    from reportlab.lib.fonts import addMapping
-    for b, i, n in ((0, 0, "Sans"), (1, 0, "Sans-B"), (0, 1, "Sans"), (1, 1, "Sans-B")):
-        addMapping("Sans", b, i, n)
-    F, FB = "Sans", "Sans-B"
-else:
-    F, FB = "Helvetica", "Helvetica-Bold"
-
-W, H = A4
-M = 16 * mm
-
-
-def _st(**kw):
-    base = dict(name="x", fontName=F, fontSize=9.5, leading=13, textColor=TEXTO)
-    base.update(kw)
-    return ParagraphStyle(**base)
-
-
-def esc(v):
-    return escape(str(v if v is not None else ""))
-
-
 def brl(v):
     s = f"{float(v):,.2f}"
     return "R$ " + s.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def brl_curto(v):
-    v = float(v or 0)
-    if v >= 1e6:
-        return f"R$ {v / 1e6:.1f} mi".replace(".", ",")
-    if v >= 1e3:
-        return f"R$ {v / 1e3:.0f} mil"
-    return f"R$ {v:.0f}"
+def _qtd(v):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return str(v or "")
+    return f"{f:,.0f}".replace(",", ".") if f == int(f) else f"{f:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def _p(c, texto, x, topo, larg, **st):
-    """Parágrafo com o topo em `topo`; devolve a altura usada."""
-    par = Paragraph(texto, _st(**st))
-    _, h = par.wrap(larg, 1000)
-    par.drawOn(c, x, topo - h)
-    return h
+def _resposta(valor):
+    t = str(valor or "").lower()
+    if not t:
+        return "nao_informado"
+    if re.search(r"facultad|opcional|poderá|faculta", t):
+        return "opcional"
+    if re.search(r"\b(não|nao|vedad|proibid|dispensad|inexig)", t):
+        return "nao"
+    return "sim"
 
 
-def _rot(c, txt, x, y, cor=CINZA, tam=7.5):
-    c.setFont(FB, tam); c.setFillColor(cor)
-    c.drawString(x, y, txt.upper())
+def _do_robo(fatos):
+    """Ficha mínima direto dos fatos conferidos (sem a etapa com Opus): primeiro valor de cada campo."""
+    um, lista = {}, {}
+    for f in fatos or []:
+        if isinstance(f, dict) and f.get("valor") is not None and f.get("verificado") is not False:
+            um.setdefault(f["chave"], f)
+            lista.setdefault(f["chave"], []).append(f)
+
+    def fo(k):
+        return {"pagina": um[k].get("pagina"), "item": um[k].get("item")} if k in um else None
+
+    def tx(k):
+        return str(um[k]["valor"])[:180] if k in um else None
+
+    uf = next((x["valor"].get("uf") for x in lista.get("locais_entrega", []) if isinstance(x["valor"], dict) and x["valor"].get("uf")), None)
+    r = {
+        "orgao": {"nome": tx("orgao"), "uf": uf},
+        "pregao": {"modalidade": tx("modalidade"), "numero": tx("numero"), "uasg": tx("uasg"), "processo": tx("processo")},
+        "plataforma": {"nome": tx("plataforma")},
+        "objeto": {"titulo": None, "descricao": tx("objeto")},
+        "criterio_julgamento": {"texto": tx("criterio_julgamento"), "fonte": fo("criterio_julgamento")},
+        "modo_disputa": {"texto": tx("modo_disputa"), "fonte": fo("modo_disputa")},
+        "preferencia": {"texto": " · ".join(filter(None, [tx("tratamento_me_epp"), f"margem {tx('margem_preferencia')}" if tx("margem_preferencia") else None])) or None,
+                        "fonte": fo("tratamento_me_epp")},
+        "recurso": {"texto": tx("prazo_recurso"), "fonte": fo("prazo_recurso")},
+        "prazo_entrega": {"texto": tx("prazo_entrega"), "fonte": fo("prazo_entrega")},
+    }
+    for k, chave in (("subcontratacao", "subcontratacao"), ("amostra", "amostras"), ("vistoria", "vistoria"),
+                     ("garantia_proposta", "garantia_proposta"), ("garantia_contrato", "garantia_contrato")):
+        r[k] = {"resposta": _resposta(tx(chave)), "texto": tx(chave) or "O edital não menciona.", "fonte": fo(chave)}
+    at = [x["valor"] for x in lista.get("atestados", []) if isinstance(x["valor"], dict)]
+    det = []
+    for a in at[:4]:
+        q = f"mínimo {a['quantidade_minima']} {a.get('unidade') or ''}".strip() if a.get("quantidade_minima") else None
+        det.append(" · ".join(filter(None, [str(a.get("o_que_comprovar") or ""), q])))
+    r["atestado"] = {"resposta": "sim" if at else "nao_informado", "texto": "Exige atestado de capacidade técnica." if at else "O edital não menciona.",
+                     "detalhes": det, "fonte": fo("atestados")}
+    return r
 
 
-def _quando(e):
-    d = _dia(e["quando"])
-    rel = {"vencido": "encerrado", "hoje": "HOJE", "urgente": f"em {e['dias']} dia{'s' if e['dias'] > 1 else ''}"}.get(e["estado"], f"em {e['dias']} dias")
-    return d.strftime("%d/%m") + (f" · {e['hora']}" if e.get("hora") else ""), rel
+def carregar(c, pid):
+    from .ficha import _job_da_versao, _part
+    p = _part(c, pid)
+    extra = c.execute("select e.valor_referencia_centavos, e.sigiloso, e.criterio, e.disputa, e.entrega "
+                      "from editais e join participacoes p on p.edital_id=e.id where p.id=%s", (pid,)).fetchone() or {}
+    logo = c.execute("select logo_url from orgaos_logos where chave=%s", (chave_orgao(p["orgao"]),)).fetchone()
+    painel = (c.execute("select dados from edital_versoes where id=%s", (p["versao_id"],)).fetchone() or {}).get("dados") if p["versao_id"] else None
+    job = _job_da_versao(c, p["versao_id"]) if p["versao_id"] else None
+    pasta = os.path.join(IA_JOBS, job, "saida") if job else None
+    rc = _ler(os.path.join(pasta, "resumo_cliente.json")) if pasta else None
+    origem = "consolidado" if isinstance(rc, dict) else "fatos" if pasta else "cadastro"
+    if not isinstance(rc, dict):
+        rc = _do_robo(_ler(os.path.join(pasta, "fatos_verificados.json"), [])) if pasta else {}
+    prazos = (_ler(os.path.join(pasta, "prazos.json"), {}) if pasta else None) or (painel or {}).get("prazos") or {}
+    planilha = (_ler(os.path.join(pasta, "planilha", "planilha.json"), {}) if pasta else {}) or {}
+    hoje = datetime.now(BRT).date()
 
+    def g(k):
+        return rc.get(k) if isinstance(rc.get(k), dict) else {}
 
-def _arco(c, cx, cy, r, ini, ext, cor, esp):
-    c.setStrokeColor(cor); c.setLineWidth(esp); c.setLineCap(0)
-    c.arc(cx - r, cy - r, cx + r, cy + r, ini, ext)
-
-
-def _medidor(c, cx, cy, r, risco):
-    for i, g in enumerate(("baixa", "media", "alta")):
-        _arco(c, cx, cy, r, 180 - i * 60 - 1.5, -57, COR[g] if g == risco else colors.HexColor("#d9d4c6"), 9)
-    import math
-    ang = math.radians({"baixa": 150, "media": 90, "alta": 30}.get(risco, 90))
-    c.setStrokeColor(ESCURO); c.setLineWidth(2.4); c.setLineCap(1)
-    c.line(cx, cy, cx + (r - 13) * math.cos(ang), cy + (r - 13) * math.sin(ang))
-    c.setFillColor(ESCURO); c.circle(cx, cy, 4, stroke=0, fill=1)
-    c.setFont(F, 6.5); c.setFillColor(CINZA)
-    c.drawCentredString(cx - r, cy - 11, "baixo"); c.drawCentredString(cx + r, cy - 11, "alto")
-
-
-def _rosca(c, cx, cy, r, valores, cores, esp=13):
-    tot = sum(valores) or 1
-    ang = 90
-    for v, cor in zip(valores, cores):
-        ext = 360 * v / tot
-        if v:
-            _arco(c, cx, cy, r, ang - 1 if len([x for x in valores if x]) > 1 else ang, -(ext - (2 if len([x for x in valores if x]) > 1 else 0)), cor, esp)
-        ang -= ext
-
-
-def _cabecalho(c, r, pagina):
-    c.setFillColor(BEGE); c.rect(0, 0, W, H, stroke=0, fill=1)
-    c.setFillColor(ESCURO); c.rect(0, H - 14 * mm, W, 14 * mm, stroke=0, fill=1)
-    _rot(c, "Olivia · resumo para decisão", M, H - 8.6 * mm, LIMAO, 7.5)
-    c.setFont(F, 7.5); c.setFillColor(colors.HexColor("#cfe0d5"))
-    c.drawRightString(W - M, H - 8.6 * mm, f"{r['modalidade'] or 'Edital'} {r['numero'] or ''} · {pagina}/2")
-    c.setFont(F, 6.8); c.setFillColor(CINZA)
-    c.drawString(M, 9 * mm, f"Preparado para {r['cliente'] or 'o cliente'} em {datetime.now(BRT).strftime('%d/%m/%Y às %H:%M')}. "
-                            "Resumo feito a partir do edital; confira sempre o texto original.")
-
-
-def _cartao(c, x, y, w, h, fundo=colors.white, borda=None):
-    c.setFillColor(fundo); c.setStrokeColor(borda or fundo); c.setLineWidth(0.8)
-    c.roundRect(x, y, w, h, 9, stroke=1 if borda else 0, fill=1)
-
-
-def pdf(r):
-    buf = io.BytesIO()
-    c = rl_canvas.Canvas(buf, pagesize=A4)
-    c.setTitle(f"Resumo · {r['modalidade'] or 'Edital'} {r['numero'] or ''}"); c.setAuthor("Olivia"); c.setSubject(r["titulo"])
-    U = W - 2 * M
-
-    # ---------------------------------------------------------------- página 1: a decisão
-    _cabecalho(c, r, 1)
-    y = H - 14 * mm - 10 * mm
-    _rot(c, f"{r['orgao'] or ''}"[:95], M, y, VERDE_M, 7.5)
-    y -= 4
-    y -= _p(c, esc(r["titulo"]), M, y, U, fontName=FB, fontSize=19, leading=23, textColor=ESCURO) + 8
-
-    if not r["tem_analise"]:
-        _p(c, "Este edital ainda não tem a leitura automática. Reprocesse o edital na Olivia para gerar o resumo com gráficos.",
-           M, y, U, fontSize=11, leading=16)
-        c.showPage(); c.save()
-        return buf.getvalue()
-
-    # veredito (esquerda) + valor (direita)
-    alt = 64 * mm
-    yb = y - alt
-    lw = U * 0.52
-    _cartao(c, M, yb, lw, alt)
-    vd = r["veredito"]
-    cor = COR_NIVEL.get(vd["nivel"], VERDE_M)
-    _rot(c, "Veredito", M + 12, y - 16)
-    c.setFillColor(cor); c.roundRect(M + 12, y - 40, c.stringWidth(vd["rotulo"].upper(), FB, 10.5) + 20, 18, 9, stroke=0, fill=1)
-    c.setFillColor(colors.white); c.setFont(FB, 10.5); c.drawString(M + 22, y - 34.5, vd["rotulo"].upper())
-    _medidor(c, M + 52, y - 104, 38, vd["risco"])
-    c.setFont(FB, 8.5); c.setFillColor(ESCURO); c.drawCentredString(M + 52, y - 128, f"risco {ROT_G.get(vd['risco'], 'a confirmar').lower()}")
-    _p(c, esc(_frase(vd["texto"], 230, False)), M + 104, y - 56, lw - 116, fontSize=8.8, leading=12.2)
-
-    rx, rw = M + lw + 10, U - lw - 10
-    _cartao(c, rx, yb, rw, alt, ESCURO)
-    v = r["valor"]
-    _rot(c, "Quanto vale", rx + 12, y - 16, LIMAO)
-    c.setFillColor(colors.white)
-    if v["sigiloso"] or not v["total"]:
-        c.setFont(FB, 26); c.drawString(rx + 12, y - 52, "Sigiloso" if v["sigiloso"] else "A confirmar")
+    # valor (código manda: cadastro do edital > referência da planilha)
+    sig = bool(extra.get("sigiloso")) and not extra.get("valor_referencia_centavos")
+    total = extra["valor_referencia_centavos"] / 100 if extra.get("valor_referencia_centavos") else planilha.get("valor_referencia")
+    meses = ((painel or {}).get("valores") or {}).get("vigencia_meses")
+    ide = (painel or {}).get("identificacao") or {}
+    srp = str(ide.get("registro_de_precos") or "").lower().startswith("sim") or "registro de preços" in str(p.get("modalidade") or "").lower()
+    if srp:
+        periodo = f"Lista de preços válida por {meses} meses (registro de preços): o órgão compra conforme precisar" if meses else "Registro de preços: o órgão compra conforme precisar"
     else:
-        c.setFont(FB, 34); c.drawString(rx + 12, y - 56, brl_curto(v["total"]))
-        c.setFont(F, 9); c.setFillColor(colors.HexColor("#cfe0d5")); c.drawString(rx + 12, y - 71, brl(v["total"]))
-        if v["mensal"]:
-            c.setFillColor(LIMAO); c.setFont(FB, 13); c.drawString(rx + 12, y - 96, brl_curto(v["mensal"]) + " por mês")
-            c.setFillColor(colors.HexColor("#cfe0d5")); c.setFont(F, 9); c.drawString(rx + 12, y - 110, f"durante {v['meses']} meses de contrato")
-        if v["fatias"]:
-            f0 = v["fatias"][0]
-            _p(c, f"<b>{f0['pct']:.0f}%</b> do valor está em {esc(f0['rotulo'])}.", rx + 12, yb + 30, rw - 24,
-               fontSize=8.6, leading=11.5, textColor=colors.HexColor("#e6efe9"))
-    y = yb - 12
+        periodo = f"Para {meses} meses de contrato" if meses and meses > 1 else None
+    valor = {"numero": total, "sigiloso": sig, "obs": g("valor_total").get("obs"), "periodo": periodo, "srp": srp}
 
-    # destaques (sem o valor, que já está acima)
-    ds = [t for t in r["destaques"] if not re.search(r"valor", str(t.get("k")), re.I)][:3]
-    if ds:
-        alt = 27 * mm
-        cw = (U - 10 * (len(ds) - 1)) / len(ds)
-        for i, t in enumerate(ds):
-            cx = M + i * (cw + 10)
-            _cartao(c, cx, y - alt, cw, alt, BEGE_E)
-            _rot(c, str(t.get("k") or "")[:40], cx + 12, y - 15, VERDE_M, 7)
-            h = _p(c, esc(t.get("v")), cx + 12, y - 20, cw - 24, fontName=FB, fontSize=12, leading=14.5, textColor=ESCURO)
-            _p(c, esc(_frase(t.get("d"), 80, False)), cx + 12, y - 22 - h, cw - 24, fontSize=7.6, leading=10, textColor=CINZA)
-        y -= alt + 12
+    # datas (código)
+    datas = []
+    imp, esc_ = prazos.get("prazo_impugnacao") or {}, prazos.get("prazo_esclarecimento") or {}
+    estimada = lambda x: "não encontrado" in str(x.get("regra_no_edital") or "")
+    sufixo = lambda x: " (estimado pela Lei 14.133; o edital não informa)" if estimada(x) else ""
+    if imp.get("data_limite") and imp.get("data_limite") == esc_.get("data_limite"):
+        datas.append({"rotulo": "Impugnação e esclarecimentos", "data": imp["data_limite"], "tipo": "perguntas",
+                      "detalhe": "Último dia para perguntar ou contestar o edital" + sufixo(imp)})
+    else:
+        if esc_.get("data_limite"):
+            datas.append({"rotulo": "Pedido de esclarecimento", "data": esc_["data_limite"], "tipo": "perguntas", "detalhe": "Último dia para perguntar ao órgão" + sufixo(esc_)})
+        if imp.get("data_limite"):
+            datas.append({"rotulo": "Impugnação", "data": imp["data_limite"], "tipo": "perguntas", "detalhe": "Último dia para contestar o edital" + sufixo(imp)})
+    sessao = p.get("sessao_em") or prazos.get("sessao_em")
+    if sessao:
+        s = sessao if isinstance(sessao, datetime) else datetime.fromisoformat(str(sessao))
+        s = s.astimezone(BRT) if s.tzinfo else s
+        tem_hora = bool(s.hour or s.minute)
+        datas.append({"rotulo": "Sessão de disputa", "tipo": "sessao", "data": s.date().isoformat(), "hora": s.strftime("%H:%M") if tem_hora else None,
+                      "detalhe": "Disputa ao vivo, horário de Brasília" if tem_hora else "Disputa ao vivo"})
+    for d in datas:
+        d["dias"] = (_dia(d["data"]) - hoje).days
+        d["estado"] = "vencido" if d["dias"] < 0 else "hoje" if d["dias"] == 0 else "urgente" if d["dias"] <= 3 else "ok"
+    datas.sort(key=lambda d: d["data"])
 
-    # linha do tempo
-    ev = r["prazos"]
-    if ev:
-        alt = 30 * mm
-        _cartao(c, M, y - alt, U, alt)
-        _rot(c, "Quando", M + 12, y - 15)
-        x0, x1, ly = M + 80, M + U - 80, y - 46
-        c.setStrokeColor(LINHA); c.setLineWidth(2); c.line(x0, ly, x1, ly)
-        n = len(ev)
-        for i, e in enumerate(ev):
-            ex = x0 + (x1 - x0) * (i / (n - 1) if n > 1 else 0.5)
-            quente = e["estado"] in ("hoje", "urgente")
-            cr = COR["alta"] if quente else CINZA if e["estado"] == "vencido" else VERDE
-            if quente:
-                c.setFillColor(FUNDO["alta"]); c.circle(ex, ly, 10, stroke=0, fill=1)
-            c.setFillColor(cr); c.circle(ex, ly, 5, stroke=0, fill=1)
-            d, rel = _quando(e)
-            c.setFont(FB, 11); c.setFillColor(ESCURO); c.drawCentredString(ex, ly + 14, d)
-            c.setFont(FB if quente else F, 8); c.setFillColor(cr); c.drawCentredString(ex, ly - 19, rel)
-            c.setFont(F, 7.8); c.setFillColor(TEXTO); c.drawCentredString(ex, ly - 30, e["rotulo"][:34])
-        y -= alt + 12
+    # planilha (código) + especificação simples do robô
+    simples = {str(x.get("item")): x for x in rc.get("itens") or [] if isinstance(x, dict)}
+    itens = []
+    for x in planilha.get("dados") or []:
+        if not isinstance(x, dict):
+            continue
+        s = simples.get(str(x.get("item")), {})
+        tot, est = x.get("preco_total"), False
+        if tot is None and isinstance(s.get("total_estimado"), (int, float)):
+            tot, est = s["total_estimado"], True
+        un = re.sub(r"\s*\(.*?\)", "", str(x.get("unidade") or "")).strip()[:18]
+        un = un.lower() if un.isupper() or len(un) > 3 else un
+        try:
+            plural = float(x.get("quantidade")) != 1
+        except (TypeError, ValueError):
+            plural = False
+        if plural and re.fullmatch(r"[a-zà-ú]+[aeiouã]", un):
+            un += "s"
+        itens.append({"item": str(x.get("item") or ""), "especificacao": s.get("especificacao") or x.get("descricao") or x.get("especificacao") or "",
+                      "quantidade": _qtd(x.get("quantidade")) + (f" {un}" if un else ""), "total": tot, "estimado": est})
+    if not itens and rc.get("itens"):  # robô sem planilha: usa o que a ficha trouxe
+        itens = [{"item": str(x.get("item") or ""), "especificacao": x.get("especificacao") or "", "quantidade": "",
+                  "total": x["total_estimado"] if isinstance(x.get("total_estimado"), (int, float)) else None, "estimado": True}
+                 for x in rc["itens"] if isinstance(x, dict)]
+    n_itens = len(itens)
+    if n_itens > MAX_ITENS:  # muitos itens: junta os repetidos (mesmo produto em vários grupos) e mostra os de maior valor
+        juntos = {}
+        for i in itens:
+            k = re.sub(r"\W+", " ", i["especificacao"].lower()).strip()[:90]
+            j = juntos.setdefault(k, {**i, "itens": [], "soma": 0.0, "tem_total": False})
+            j["itens"].append(i["item"])
+            if i["total"]:
+                j["soma"] += i["total"]
+                j["tem_total"] = True
+        itens = []
+        for j in juntos.values():
+            n = len(j["itens"])
+            itens.append({"item": j["itens"][0] if n == 1 else f'{n}×', "especificacao": j["especificacao"] + (f" (itens {', '.join(j['itens'][:4])}{'…' if n > 4 else ''})" if n > 1 else ""),
+                          "quantidade": j["quantidade"] if n == 1 else f"em {n} itens", "total": j["soma"] if j["tem_total"] else None, "estimado": j.get("estimado")})
+        itens = sorted(itens, key=lambda i: -(i["total"] or 0))[:MAX_ITENS]
+    soma = sum(i["total"] for i in itens if i["total"]) if any(i["total"] for i in itens) else None
 
-    # onde cuidar
-    cu = r["cuidados"] or [{"t": ROT_G[x["gravidade"]] + " risco", "d": x["texto"]} for x in r["riscos"]["top"]]
-    if cu:
-        _rot(c, "Onde cuidar", M, y - 6)
-        y -= 14
-        n = len(cu)
-        cw = (U - 10 * (n - 1)) / n
-        alt = 42 * mm
-        for i, x in enumerate(cu):
-            cx = M + i * (cw + 10)
-            _cartao(c, cx, y - alt, cw, alt)
-            c.setFillColor(LIMAO); c.circle(cx + 20, y - 20, 10, stroke=0, fill=1)
-            c.setFillColor(ESCURO); c.setFont(FB, 11); c.drawCentredString(cx + 20, y - 24, str(i + 1))
-            h = _p(c, esc(x["t"]), cx + 36, y - 13, cw - 46, fontName=FB, fontSize=10.5, leading=13, textColor=ESCURO)
-            _p(c, esc(x["d"]), cx + 12, y - 13 - max(h, 18) - 10, cw - 24, fontSize=8.8, leading=12.2)
-        y -= alt + 12
+    org = g("orgao")
+    return p, {
+        "pid": str(pid), "origem": origem, "hoje": hoje.isoformat(), "cliente": p["cliente"],
+        "orgao": {"nome": org.get("nome") or p["orgao"] or "Órgão a confirmar", "sigla": org.get("sigla"), "uf": org.get("uf"), "logo": (logo or {}).get("logo_url")},
+        "pregao": {"modalidade": g("pregao").get("modalidade") or p["modalidade"], "numero": g("pregao").get("numero") or p["numero"],
+                   "uasg": g("pregao").get("uasg") or p.get("uasg"), "processo": g("pregao").get("processo") or p.get("processo")},
+        "plataforma": {"nome": g("plataforma").get("nome"), "endereco": g("plataforma").get("endereco")},
+        "objeto": {"titulo": g("objeto").get("titulo") or p.get("objeto_curto") or (painel or {}).get("titulo_curto") or p["objeto"],
+                   "descricao": g("objeto").get("descricao") or p["objeto"]},
+        "valor": valor,
+        "criterio": {**g("criterio_julgamento"), "texto": g("criterio_julgamento").get("texto") or extra.get("criterio")},
+        "modo": {**g("modo_disputa"), "texto": g("modo_disputa").get("texto") or extra.get("disputa")},
+        "preferencia": g("preferencia"), "recurso": g("recurso"),
+        "datas": datas,
+        "itens": itens, "itens_total": n_itens, "itens_soma": soma, "itens_obs": rc.get("itens_obs") or planilha.get("observacao"),
+        "planilha_parcial": planilha.get("status") == "revisar" or (planilha.get("soma_confere") is False and bool(planilha.get("soma_estimada"))),
+        "grupos": [x for x in rc.get("grupos") or [] if isinstance(x, dict)] if len(rc.get("grupos") or []) > 1 else [],
+        "alerta_participacao": rc.get("alerta_participacao") if isinstance(rc.get("alerta_participacao"), str) else None,
+        "impugnacao_como": (rc.get("impugnacao") or {}).get("como") if isinstance(rc.get("impugnacao"), dict) else None,
+        "regras": [{"chave": k, **g(k)} for k in ("subcontratacao", "atestado", "amostra", "vistoria")],
+        "garantias": [{"chave": k, **g(k)} for k in ("garantia_proposta", "garantia_contrato")],
+        "entrega": {**g("prazo_entrega"), "texto": g("prazo_entrega").get("texto") or extra.get("entrega")},
+    }
 
-    # próximo passo
-    ps = r["proximo_passo"]
-    alt = 26 * mm
-    _cartao(c, M, y - alt, U, alt, LIMAO)
-    _rot(c, "Próximo passo" + (" · urgente" if ps["urgente"] else ""), M + 14, y - 16, ESCURO)
-    _p(c, esc(ps["acao"]), M + 14, y - 22, U - 28, fontName=FB, fontSize=15, leading=18, textColor=ESCURO)
-    _p(c, esc(ps["detalhe"]), M + 14, y - 44, U - 28, fontSize=8.8, leading=12, textColor=ESCURO)
-    c.showPage()
 
-    # ---------------------------------------------------------------- página 2: os números
-    _cabecalho(c, r, 2)
-    y = H - 14 * mm - 12 * mm
-    c.setFont(FB, 17); c.setFillColor(ESCURO); c.drawString(M, y, "Os números do edital")
-    y -= 12
+# ============================================================ HTML (tela e PDF)
+def e(v):
+    return html.escape(str(v if v is not None else ""))
 
-    # montanha: faturamento acumulado × exigências de capital
-    alt = 78 * mm
-    if v["mensal"] and v["meses"]:
-        _cartao(c, M, y - alt, U, alt)
-        _rot(c, "Faturamento acumulado no contrato", M + 12, y - 16)
-        gx, gy, gw, gh = M + 52, y - alt + 24, U - 70, alt - 52
-        mx = v["total"] * 1.04
-        c.setFont(F, 7); c.setFillColor(CINZA); c.setStrokeColor(LINHA); c.setLineWidth(0.5)
-        for k in range(5):
-            yy = gy + gh * k / 4
-            c.line(gx, yy, gx + gw, yy); c.drawRightString(gx - 5, yy - 2.5, brl_curto(mx * k / 4))
-        pts = [(gx + gw * m / v["meses"], gy + gh * (v["mensal"] * m) / mx) for m in range(v["meses"] + 1)]
-        pa = c.beginPath(); pa.moveTo(gx, gy)
-        for px, py in pts:
-            pa.lineTo(px, py)
-        pa.lineTo(gx + gw, gy); pa.close()
-        c.saveState(); c.clipPath(pa, stroke=0, fill=0)
-        c.linearGradient(gx, gy + gh, gx, gy, (VERDE_M, colors.HexColor("#dcebdd")), extend=False)
-        c.restoreState()
-        c.setStrokeColor(VERDE); c.setLineWidth(2); c.line(pts[0][0], pts[0][1], pts[-1][0], pts[-1][1])
-        for ano in range(12, v["meses"] + 1, 12):
-            px, py = pts[ano]
-            c.setFillColor(colors.white); c.setStrokeColor(VERDE); c.setLineWidth(1.5); c.circle(px, py, 3.5, stroke=1, fill=1)
-            c.setFont(FB, 7.5); c.setFillColor(ESCURO); c.drawRightString(px - 6, py + 3, f"ano {ano // 12}: {brl_curto(v['mensal'] * ano)}")
-            c.setFont(F, 7); c.setFillColor(CINZA); c.drawCentredString(px, gy - 10, f"mês {ano}")
-        lx = M + 12
-        for i, ref in enumerate(r["valor"]["referencias"]):
-            txt = f"{ref['rotulo']}: {'até ' if ref.get('ate') else ''}{brl_curto(ref['valor'])}" + (f" ≈ {ref['mes']} mes{'es' if ref['mes'] > 1 else ''} de faturamento" if ref.get("mes") else "")
-            if i == 0:  # só a exigência maior vira linha no gráfico; as outras ficam na legenda
-                yy = gy + gh * ref["valor"] / mx
-                c.setStrokeColor(COR["alta"]); c.setLineWidth(1.2); c.setDash(3, 2); c.line(gx, yy, gx + gw, yy); c.setDash()
-                c.setFont(FB, 7.8); c.setFillColor(COR["alta"]); c.drawString(gx + gw * 0.40, yy + 4, txt)
-            else:
-                c.setFont(F, 7.4); c.setFillColor(CINZA); c.drawString(lx, y - alt - 9, txt); lx += c.stringWidth(txt, F, 7.4) + 18
-        y -= alt + (22 if len(r["valor"]["referencias"]) > 1 else 12)
 
-    # duas colunas: dinheiro por item | riscos
-    alt = 64 * mm
-    cw = (U - 10) / 2
-    for col in range(2):
-        cx = M + col * (cw + 10)
-        _cartao(c, cx, y - alt, cw, alt)
-        rx_, ry_ = cx + 46, y - 66
-        if col == 0:
-            _rot(c, "Onde está o dinheiro", cx + 12, y - 16)
-            fs = v["fatias"]
-            if fs:
-                _rosca(c, rx_, ry_, 28, [f["valor"] for f in fs], FATIAS)
-                c.setFont(FB, 11); c.setFillColor(ESCURO); c.drawCentredString(rx_, ry_ - 4, f"{v.get('itens') or len(fs)}")
-                c.setFont(F, 6.5); c.setFillColor(CINZA); c.drawCentredString(rx_, ry_ - 12, "itens" if (v.get("itens") or len(fs)) > 1 else "item")
-                ly = y - 34
-                for f, cor in zip(fs, FATIAS):
-                    c.setFillColor(cor); c.roundRect(cx + 92, ly - 6, 8, 8, 2, stroke=0, fill=1)
-                    h = _p(c, f"<b>{f['pct']:.0f}%</b> · {esc(f['rotulo'])}", cx + 104, ly + 3, cw - 116, fontSize=8, leading=10.5)
-                    ly -= max(h, 11) + 5
-            else:
-                _p(c, "O edital não detalha o valor por item.", cx + 12, y - 30, cw - 24, fontSize=9, textColor=CINZA)
+PERGUNTA = {"subcontratacao": "Pode subcontratar?", "atestado": "Precisa de atestado técnico?", "amostra": "Precisa enviar amostra?",
+            "vistoria": "Precisa fazer vistoria?", "garantia_proposta": "Garantia da proposta", "garantia_contrato": "Garantia do contrato"}
+SELO = {"sim": ("SIM", "sim"), "nao": ("NÃO", "nao"), "opcional": ("OPCIONAL", "opc"), "parcial": ("EM PARTE", "opc"), "nao_informado": ("NÃO PEDE", "ni")}
+
+
+def _fonte(fo):
+    if not isinstance(fo, dict) or fo.get("pagina") is None:
+        return ""
+    item = f" · item {e(fo['item'])}" if fo.get("item") else ""
+    return f'<div class="fonte">Edital, p. {e(fo["pagina"])}{item}</div>'
+
+
+def _dias(d):
+    if d["estado"] == "vencido":
+        return "encerrado"
+    return "hoje" if d["dias"] == 0 else "amanhã" if d["dias"] == 1 else f"em {d['dias']} dias"
+
+
+def _logo_html(f, pdf):
+    o = f["orgao"]
+    url = o.get("logo")
+    if url:
+        nome = url.rsplit("/", 1)[-1]
+        caminho = os.path.join(PASTA_IMAGENS, nome)
+        if not pdf or os.path.isfile(caminho):
+            src = f"file://{caminho}" if pdf else url
+            return f'<div class="selo-cel"><div class="selo"><img src="{e(src)}" alt="Logo de {e(o["nome"])}"></div></div>'
+    sig = o.get("sigla") or "".join(w[0] for w in re.findall(r"[A-ZÁÉÍÓÚ][\wÀ-ú]+", o["nome"] or "")[:3]) or "?"
+    tam = " longa" if len(sig) > 4 else ""
+    tam = " muito-longa" if len(sig) > 7 else tam
+    return f'<div class="selo-cel"><div class="selo sigla{tam}">{e(sig[:10])}</div></div>'
+
+
+def _cartao_sn(x):
+    rot, cls = SELO.get(x.get("resposta") or "nao_informado", SELO["nao_informado"])
+    if x.get("resposta") in (None, "nao_informado") and x["chave"] == "subcontratacao":
+        rot = "NÃO DIZ"
+    det = "".join(f"<li>{e(d)}</li>" for d in x.get("detalhes") or [] if d) if x.get("resposta") == "sim" else ""
+    lista = f"<ul>{det}</ul>" if det else ""
+    return (f'<div class="sn"><div class="sn-q">{e(PERGUNTA.get(x["chave"], x["chave"]))}</div>'
+            f'<span class="resp {cls}">{rot}</span><p>{e(x.get("texto") or "O edital não menciona.")}</p>{lista}{_fonte(x.get("fonte"))}</div>')
+
+
+def _info(rotulo, x):
+    if not x.get("texto"):
+        return ""
+    exp = f"<p>{e(x['explicacao'])}</p>" if x.get("explicacao") else ""
+    return f'<div class="info"><div class="k">{e(rotulo)}</div><div class="v">{e(x["texto"])}</div>{exp}{_fonte(x.get("fonte"))}</div>'
+
+
+CSS_ARQ = os.path.join(AQUI, "resumo_cliente.css")
+
+
+def _grade(blocos, colunas, cls, pdf):
+    """Na tela, uma grade CSS; no PDF, linhas de tabela com `colunas` blocos (o WeasyPrint erra a altura da grade)."""
+    blocos = [b for b in blocos if b]
+    if not pdf:
+        return f'<div class="{cls} rev">{"".join(blocos)}</div>'
+    linhas = []
+    for i in range(0, len(blocos), colunas):
+        parte = blocos[i:i + colunas]
+        parte += ["<div></div>"] * (colunas - len(parte))
+        linhas.append(f'<div class="linha-pdf">{"".join(parte)}</div>')
+    return "".join(linhas)
+
+
+def html_resumo(f, pdf=False):
+    pid = f["pid"]
+    o, pg, v = f["orgao"], f["pregao"], f["valor"]
+    with open(CSS_ARQ, encoding="utf-8") as arq:
+        css = arq.read().replace("__F__", f"file://{FONTES}" if pdf else "/resumo-cliente/fontes")
+    numero = " ".join(filter(None, [pg.get("modalidade"), pg.get("numero")]))
+    uasg = f'<abbr title="Código do órgão comprador no sistema de compras">UASG</abbr> {e(pg["uasg"])}' if pg.get("uasg") else None
+    sub = " · ".join(filter(None, [e(numero), uasg, e(f["plataforma"].get("nome"))]))
+    # avisos que mudam a decisão: aparecem antes de tudo
+    alertas = []
+    sess = next((d for d in f["datas"] if d.get("tipo") == "sessao"), None)
+    if sess and sess["estado"] == "vencido":
+        dd = _dia(sess["data"])
+        alertas.append(("info", f"A disputa já aconteceu em {dd.day:02d}/{dd.month:02d}. Este resumo fica só como referência."))
+    for d in f["datas"]:
+        if d.get("tipo") == "perguntas" and d["estado"] in ("hoje", "urgente") and d["dias"] <= 1:
+            dd = _dia(d["data"])
+            quando = "HOJE" if d["dias"] == 0 else "AMANHÃ"
+            como = f" {f['impugnacao_como']}" if f.get("impugnacao_como") else ""
+            alertas.append(("urgente", f"O prazo para perguntar ou contestar o edital termina {quando} ({dd.day:02d}/{dd.month:02d}).{como}"))
+            break
+    if f.get("alerta_participacao"):
+        alertas.append(("atencao", f["alerta_participacao"]))
+    avisos = "".join(f'<div class="alerta {t}"><b>{"Atenção" if t != "info" else "Para referência"}</b>{e(txt)}</div>' for t, txt in alertas)
+    modo = f["modo"].get("texto")
+    pref = "Preferência ME/EPP" if re.search(r"ME/EPP|micro", str(f["preferencia"].get("texto") or ""), re.I) else None
+    chips = "".join(f"<span>{e(x)}</span>" for x in [f["criterio"].get("texto"), f"Modo {modo.lower()}" if modo else None, pref] if x)
+    if v["sigiloso"]:
+        grande = "Sigiloso"
+    elif v["numero"]:
+        grande = f'<span data-contar="{v["numero"]:.2f}">{e(brl(v["numero"]))}</span>'
+    else:
+        grande = "A confirmar"
+
+    como_html = f'<span class="como">{e(f["impugnacao_como"])}</span>' if f.get("impugnacao_como") else ""
+    cards = []
+    for d in f["datas"]:
+        dd = _dia(d["data"])
+        hora = f" · {e(d['hora'])}" if d.get("hora") else ""
+        cards.append(f'<div class="data {d["estado"]}"><div class="d">{dd.day:02d}<small>{MESES[dd.month - 1]}</small></div>'
+                     f'<div><b>{e(d["rotulo"])}{hora}</b><span>{e(d["detalhe"])}</span>{como_html if d.get("tipo") == "perguntas" else ""}</div>'
+                     f'<div class="cd"><span>{e(_dias(d))}</span></div></div>')
+    rec = f["recurso"]
+    if rec.get("texto") and not re.search(r"não fala|não menciona|não informa", rec["texto"], re.I):
+        m = re.search(r"(\d+)\s*(?:\(\w+\)\s*)?dias?\s*úte", rec["texto"])
+        num = f'{m.group(1)}<small>dias úteis</small>' if m else '<small>regra</small>'
+        cards.append(f'<div class="data recurso"><div class="d">{num}</div><div><b>Prazo para recurso</b>'
+                     f'<span>{e(rec.get("explicacao") or rec["texto"])}</span></div></div>')
+
+    tiles = _grade([_info("Critério de julgamento", f["criterio"]), _info("Modo de disputa", f["modo"]), _info("Preferência", f["preferencia"]),
+                    _info("Plataforma", {"texto": f["plataforma"].get("nome"), "explicacao": f["plataforma"].get("endereco")})], 4, "tiles", pdf)
+
+    if f["itens"]:
+        linhas = []
+        for i in f["itens"]:
+            est = "<span class=est>estimado</span>" if i["total"] and i.get("estimado") else ""
+            tot = e(brl(i["total"])) if i["total"] else "—"
+            linhas.append(f'<tr><td>{e(i["item"])}</td><td>{e(i["especificacao"])}</td><td class="num" data-r="Quantidade">{e(i["quantidade"])}</td><td class="num" data-r="Total do item">{tot}{est}</td></tr>')
+        if f["itens_soma"] and f["itens_total"] <= MAX_ITENS:
+            linhas.append(f'<tr class="total"><td></td><td>Total</td><td></td><td class="num">{e(brl(f["itens_soma"]))}</td></tr>')
+        tabela = (f'<div class="tw"><table><thead><tr><th>Item</th><th>Especificação</th><th class="num">Quantidade</th><th class="num">Total do item</th></tr></thead>'
+                  f'<tbody>{"".join(linhas)}</tbody></table></div>')
+        if f["itens_total"] > MAX_ITENS:
+            tabela += f'<div class="nota">Itens repetidos foram juntados; aparecem os de maior valor. Foram lidos {f["itens_total"]} itens da planilha.</div>'
+        if f.get("planilha_parcial"):
+            tabela += '<div class="nota aviso">A leitura da planilha ficou parcial: confira a lista de itens no edital.</div>'
+    else:
+        tabela = '<div class="nota">O edital não traz a planilha de itens em formato legível. Confira o anexo de preços.</div>'
+
+    grupos_html = ""
+    if f.get("grupos"):
+        quem = {True: "Só ME/EPP", "cota": "Cota ME/EPP", False: "Todas"}
+        gl = "".join(f'<tr><td>{e(gq.get("numero"))}</td><td>{e(gq.get("nome"))}</td><td class="num" data-r="Quem pode">{quem.get(gq.get("so_me_epp"), "—")}</td>'
+                     f'<td class="num" data-r="Valor">{e(brl(gq["valor"])) if gq.get("valor") else "—"}</td></tr>' for gq in f["grupos"])
+        grupos_html = (f'<div class="tw rev"><table><thead><tr><th>Grupo</th><th>O que é e onde</th><th class="num">Quem pode disputar</th><th class="num">Valor do grupo</th></tr></thead>'
+                       f'<tbody>{gl}</tbody></table></div>')
+        if f.get("itens_obs"):
+            tabela = f'<div class="resumo"><b class="l">Sobre os itens</b>{e(f["itens_obs"])}</div>' + tabela
+        if pdf:
+            tabela = '<div class="nota">A lista de itens de cada grupo está na página do resumo e no edital.</div>' + ('<div class="nota aviso">A leitura da planilha ficou parcial: confira a lista de itens no edital.</div>' if f.get("planilha_parcial") else "")
         else:
-            rq = r["riscos"]
-            _rot(c, "Riscos apontados", cx + 12, y - 16)
-            gs = ("alta", "media", "baixa")
-            _rosca(c, rx_, ry_, 28, [rq["contagem"][g] for g in gs], [COR[g] for g in gs])
-            c.setFont(FB, 15); c.setFillColor(ESCURO); c.drawCentredString(rx_, ry_ - 3, str(rq["total"]))
-            c.setFont(F, 6.5); c.setFillColor(CINZA); c.drawCentredString(rx_, ry_ - 12, "riscos")
-            ly = y - 36
-            for g in gs:
-                c.setFillColor(COR[g]); c.roundRect(cx + 92, ly - 1, 8, 8, 2, stroke=0, fill=1)
-                c.setFont(F, 8.5); c.setFillColor(TEXTO); c.drawString(cx + 104, ly, f"{rq['contagem'][g]} {ROT_G[g].lower()}{'s' if rq['contagem'][g] != 1 else ''}")
-                ly -= 14
-            c.setFont(F, 8); c.setFillColor(CINZA)
-            c.drawString(cx + 92, ly - 2, f"{rq['conflitos']} conflito(s) no texto · {rq['duvidas']} dúvida(s)")
-            yy = y - 112
-            for x in rq["top"][:2]:
-                c.setFillColor(COR[x["gravidade"]]); c.rect(cx + 12, yy - 22, 3, 22, stroke=0, fill=1)
-                h = _p(c, esc(_frase(x["texto"], 110)), cx + 20, yy, cw - 32, fontSize=7.9, leading=10.4)
-                yy -= max(h, 22) + 6
-    y -= alt + 12
+            tabela = f'<details class="itens"><summary>Ver os itens ({f["itens_total"]})</summary>{tabela}</details>'
+    regras = _grade([_cartao_sn(x) for x in f["regras"]], 2, "g2", pdf)
+    ent = f["entrega"]
+    local = f"<p>{e(ent['local'])}</p>" if ent.get("local") else ""
+    entrega_html = (f'<div class="entrega"><div class="sn-q">Prazo de entrega</div><div class="v">{e(ent.get("texto") or "A confirmar no edital")}</div>'
+               f'{local}{_fonte(ent.get("fonte"))}</div>')
+    garant = _grade([_cartao_sn(x) for x in f["garantias"]] + [entrega_html], 3, "g3", pdf)
+    agora = datetime.now(BRT).strftime("%d/%m/%Y às %H:%M")
+    nome_curto = o.get("sigla") or o["nome"]
+    uf = f" · {e(o['uf'])}" if o.get("uf") else ""
+    em_resumo = f'<div class="resumo rev"><b class="l">Em resumo</b>{e(f["itens_obs"])}</div>' if f.get("itens_obs") and not f.get("grupos") else ""
+    aviso = "" if f["origem"] == "consolidado" else " Alguns textos vêm direto da leitura automática, sem revisão de linguagem."
+    nav = "" if pdf else f"""
+<nav class="lado"><div class="marca"><i>O</i>Olivia</div>
+ <div class="grp">Entender</div>
+ <a href="#visao" style="--c:var(--escuro)"><b></b>Visão geral</a>
+ <a href="#datas" style="--c:var(--alerta)"><b></b>Datas</a>
+ <a href="#itens" style="--c:var(--medio)"><b></b>Itens</a>
+ <div class="grp">Decidir</div>
+ <a href="#regras" style="--c:#5fbfa8"><b></b>Regras</a>
+ <a href="#garantias" style="--c:#9fd64a"><b></b>Garantias e entrega</a>
+ <div class="acoes"><a class="bt limao" href="/api/participacoes/{e(pid)}/resumo.pdf" target="_blank" rel="noopener">Baixar PDF ↓</a>
+ <a class="bt leve" href="/editais/p/{e(pid)}">← Voltar ao edital</a></div></nav>"""
+    script = "" if pdf else '<script src="/resumo-cliente/resumo.js" defer></script>'
+    return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resumo · {e(numero)} · {e(nome_curto)}</title><style>{css}</style>{script}</head>
+<body class="{"pdf" if pdf else "tela"}"><div class="cab">{e(numero)} · {e(nome_curto)}</div>
+<div class="rod">Preparado pela Olivia para {e(f["cliente"])} em {agora} · confira sempre o edital original</div>
+<div class="app">{nav}
+<main>
+<section id="visao">
+ <div class="org rev">{_logo_html(f, pdf)}<div><div class="k">Órgão contratante{uf}</div>
+  <div class="n">{e(o["nome"])}</div><div class="s">{sub}</div></div></div>
+ {avisos}
+ <div class="hero">
+  <div class="aur rev"><div class="k">Valor total estimado</div><div class="big">{grande}</div>
+   <div class="sub">{e(v.get("periodo") or "")}</div>{f'<div class="obs">{e(v["obs"])}</div>' if v.get("obs") and v.get("srp") else ""}<div class="chips">{chips}</div></div>
+  <div class="datas rev" id="datas">{"".join(cards)}</div>
+ </div>
+ <div class="titulo rev"><h1>{e(f["objeto"]["titulo"])}</h1><p>{e(f["objeto"]["descricao"])}</p></div>
+ {tiles}
+</section>
+<section class="s" id="itens"><div class="sh"><div class="ic">1</div><h2>O que estão comprando</h2><div class="tag">{"Grupos" if f.get("grupos") else "Planilha"}</div></div>
+ {em_resumo}{grupos_html}<div class="rev">{tabela}</div></section>
+<section class="s" id="regras"><div class="sh"><div class="ic">2</div><h2>Regras para participar</h2><div class="tag">Sim ou não</div></div>
+ {regras}</section>
+<section class="s" id="garantias"><div class="sh"><div class="ic">3</div><h2>Garantias e entrega</h2></div>
+ {garant}</section>
+<footer>Preparado pela Olivia para {e(f["cliente"])} em {agora}. Este resumo foi feito a partir do edital; em caso de dúvida, vale o texto original.{aviso}</footer>
+</main></div></body></html>"""
 
-    # o que pedem para habilitar
-    pr = r["prontidao"]
-    alt = 40 * mm
-    _cartao(c, M, y - alt, U, alt)
-    if pr["total"]:
-        _rot(c, "Documentação pronta", M + 12, y - 16)
-        rx_, ry_ = M + 46, y - alt / 2 - 6
-        _arco(c, rx_, ry_, 26, 0, 360, BEGE_E, 9)
-        if pr["pct"]:
-            _arco(c, rx_, ry_, 26, 90, -360 * pr["pct"] / 100, VERDE, 9)
-        c.setFont(FB, 13); c.setFillColor(ESCURO); c.drawCentredString(rx_, ry_ - 5, f"{pr['pct']}%")
-        bx = M + 96
-        lin = [(k, n) for k, n in pr["por_situacao"].items() if n]
-    else:
-        _rot(c, "O que o edital pede para habilitar", M + 12, y - 16)
-        bx = M + 12
-        lin = [(x["rotulo"], x["qtd"]) for x in pr["pedidos"]]
-    mx = max([n for _, n in lin] or [1])
-    by = y - 34
-    for k, n in lin:
-        c.setFont(F, 8.5); c.setFillColor(TEXTO); c.drawString(bx, by, k)
-        bw = (U - (bx - M) - 150) * n / mx
-        c.setFillColor(VERDE_C if k != "Validado" else VERDE); c.roundRect(bx + 118, by - 2, max(bw, 4), 9, 3, stroke=0, fill=1)
-        c.setFont(FB, 8.5); c.setFillColor(ESCURO); c.drawString(bx + 124 + bw, by, str(n))
-        by -= 17
-    if not pr["total"]:
-        c.setFont(F, 7.5); c.setFillColor(CINZA); c.drawString(M + 12, y - alt + 9, "Quantidade de itens que o edital lista em cada grupo de exigências.")
-    c.showPage(); c.save()
-    return buf.getvalue()
+
+JS_ARQ = os.path.join(AQUI, "resumo_cliente.js")
+
+
+# ============================================================ rotas
+@router.get("/resumo-cliente/resumo.js")
+def resumo_js():
+    return FileResponse(JS_ARQ, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/resumo-cliente/fontes/{nome}")
+def resumo_fonte(nome: str):
+    if not re.fullmatch(r"manrope-latin-\d{3}-normal\.woff", nome):
+        raise HTTPException(404, "Não encontrado.")
+    return FileResponse(os.path.join(FONTES, nome), media_type="font/woff", headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+@router.get("/resumo-cliente/{pid}", response_class=HTMLResponse)
+def resumo_pagina(pid: uuid.UUID, request: Request):
+    try:
+        usuario_atual(request)
+    except HTTPException as ex:
+        if ex.status_code == 401:
+            return RedirectResponse(f"/login?volta=/resumo-cliente/{pid}", status_code=303)
+        raise
+    with db.conn() as c:
+        _, f = carregar(c, pid)
+    return HTMLResponse(html_resumo(f), headers={"Cache-Control": "no-store"})
+
+
+@router.get("/api/participacoes/{pid}/resumo")
+def resumo_json(pid: uuid.UUID, u=Depends(usuario_atual)):
+    with db.conn() as c:
+        return carregar(c, pid)[1]
+
+
+@router.get("/api/participacoes/{pid}/resumo.pdf")
+def resumo_pdf(request: Request, pid: uuid.UUID, u=Depends(usuario_atual)):
+    from weasyprint import HTML
+    with db.conn() as c:
+        p, f = carregar(c, pid)
+        db.historico(c, u["id"], "participacao", pid, "resumo_pdf_gerado", ip=ip_de(request))
+    pdf = HTML(string=html_resumo(f, pdf=True), base_url=AQUI).write_pdf()
+    nome = re.sub(r"[^A-Za-z0-9._-]+", "-", f"resumo-{p['numero'] or 'edital'}-{p['cliente']}")[:80].strip("-") + ".pdf"
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{nome}"', "Cache-Control": "no-store"})

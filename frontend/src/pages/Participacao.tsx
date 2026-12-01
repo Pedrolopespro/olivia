@@ -16,7 +16,7 @@ import Documentacao from '../ficha/Documentacao';
 import Tarefas from '../ficha/Tarefas';
 import Orgao from '../ficha/Orgao';
 import InvestidoresAba from '../ficha/InvestidoresAba';
-import Resumo from '../ficha/Resumo';
+import {abrirResumo, baixarResumoPdf} from '../ficha/Preview';
 
 const ABAS = [['resumo', 'Resumo'], ['analise', 'Análise completa'], ['docs', 'Documentação'], ['tarefas', 'Prazos e tarefas'],
   ['orgao', 'Pedidos e envios ao órgão'], ['investidores', 'Investidores vinculados'], ['historico', 'Histórico']];
@@ -61,7 +61,8 @@ export default function Participacao() {
           description={`A análise considera a versão ${p.versao_considerada}; a versão atual do edital é ${p.versao_atual}. Revise condições e exigências.`} />
       )}
       <HStack gap={2} wrap="wrap">
-        <Button label="Resumo em PDF para o cliente" variant="primary" onClick={() => window.open(`/api/participacoes/${id}/resumo.pdf`, '_blank', 'noopener')} />
+        <Button label="Resumo para o cliente" variant="primary" onClick={() => abrirResumo(id!)} />
+        <Button label="Baixar resumo em PDF" onClick={() => baixarResumoPdf(id!)} />
         <Button label={p.prioridade ? 'Retirar prioridade' : 'Marcar prioridade'} onClick={() => agir('POST', `/api/participacoes/${id}/prioridade`, p.prioridade ? 'Prioridade retirada.' : 'Marcado como prioridade.', {prioridade: !p.prioridade})} />
         <Button label={p.arquivado ? 'Restaurar' : 'Arquivar'} onClick={() => p.arquivado ? agir('POST', `/api/participacoes/${id}/restaurar`, 'Participação restaurada.')
           : confirmar('Arquivar participação?', `${p.numero} · ${p.cliente} sai do acompanhamento ativo.`, 'Arquivar', () => agir('POST', `/api/participacoes/${id}/arquivar`, 'Participação arquivada.'), false)} />
@@ -74,8 +75,19 @@ export default function Participacao() {
       </TabList>
       {aba === 'resumo' ? (
         <VStack gap={5} hAlign="stretch">
-        <Resumo pid={id!} irPara={(a) => irPara(a)} />
-        <details className="olivia-dados-cadastrados"><summary>Dados cadastrados do edital</summary>
+        <Card padding={6}>
+          <HStack hAlign="between" vAlign="center" wrap="wrap" gap={3}>
+            <VStack gap={1}>
+              <Heading level={2}>Resumo para o cliente</Heading>
+              <Text type="supporting">Página com o essencial para decidir: valor, datas, itens, regras para participar, garantias e entrega. O PDF tem o mesmo desenho.</Text>
+            </VStack>
+            <HStack gap={2} wrap="wrap">
+              <button className="olivia-limao" onClick={() => abrirResumo(id!)}>Abrir resumo <i aria-hidden>→</i></button>
+              <Button label="Baixar PDF" onClick={() => baixarResumoPdf(id!)} />
+            </HStack>
+          </HStack>
+        </Card>
+        <details className="olivia-dados-cadastrados" open><summary>Dados cadastrados do edital</summary>
         <Card padding={6}>
           <VStack gap={2} hAlign="stretch">
             <Fato rotulo="Cliente" valor={p.cliente} />

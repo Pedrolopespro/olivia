@@ -15,7 +15,7 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {MoreMenu} from '@astryxdesign/core/MoreMenu';
 import {Avatar, Hero} from '../visual';
-import {ResumoCompacto} from '../ficha/Resumo';
+import Preview from '../ficha/Preview';
 import {api} from '../api';
 import {BRL, dataHora, Fato, Situacao, useConfirmar, useEstreito} from '../comum';
 
@@ -154,9 +154,9 @@ function Participacoes({dados, navegar, acao, confirmar, filtrado}: any) {
               </HStack>
               <Text>{dataHora(p.sessao_em)} · {p.sigiloso && !p.valor_referencia_centavos ? 'Valor sigiloso' : BRL(p.valor_referencia_centavos)}</Text>
               {p.exig_total > 0 && <Text type="supporting">{p.exig_validadas} de {p.exig_total} exigências validadas</Text>}
-              {resumo === p.id && <ResumoCompacto pid={p.id} />}
+              {resumo === p.id && <Preview pid={p.id} />}
               <HStack gap={2} wrap="wrap">
-                <Button label={resumo === p.id ? 'Fechar resumo' : 'Ver resumo'} variant="secondary" aria-expanded={resumo === p.id}
+                <Button label={resumo === p.id ? 'Fechar preview' : 'Preview'} variant="secondary" aria-expanded={resumo === p.id}
                   onClick={() => setResumo(resumo === p.id ? null : p.id)} />
                 <Button label="Analisar edital →" variant="primary" onClick={() => navegar(`/editais/p/${p.id}`)} />
               </HStack>
