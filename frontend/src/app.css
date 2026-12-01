@@ -109,3 +109,31 @@ body { background: var(--color-background-body); }
 .olivia-preview-pdf { background: transparent; border: 1px solid #b9cdb9; color: #1f4d3a; border-radius: 999px; padding: 8px 14px; font: 700 13px Manrope, sans-serif; cursor: pointer; }
 .olivia-preview-nota { font-size: 13px; color: var(--color-text-secondary); }
 .olivia-dados-cadastrados summary { cursor: pointer; font: 700 14px Manrope, sans-serif; color: #1f4d3a; padding: 6px 0 10px; }
+
+/* ---------- Documentos para o órgão (ficha/Orgao.tsx) ---------- */
+.olivia-docs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1100px) { .olivia-docs { grid-template-columns: minmax(0, 1fr); } }
+.olivia-doc { border: 1px solid #e2ddcf; border-radius: 18px; background: #fbfaf6; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.olivia-doc header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.olivia-doc header small { font: 800 10.5px Manrope, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #3f7a4f; }
+.olivia-doc header h3 { margin: 2px 0 0; font: 800 19px Manrope, sans-serif; color: #123528; }
+.olivia-doc-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.olivia-doc-acoes a { text-decoration: none; }
+.olivia-doc-previa { width: 100%; height: 620px; border: 1px solid #e2ddcf; border-radius: 12px; background: #fff; }
+.olivia-doc-vazio { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: 8px 0; }
+.olivia-doc-vazio p { margin: 0; font-size: 14px; color: var(--color-text-secondary); }
+.olivia-doc-texto { display: flex; flex-direction: column; gap: 10px; }
+.olivia-doc-texto .olivia-pre { white-space: pre-wrap; background: #fff; border: 1px solid #e2ddcf; border-radius: 12px; padding: 16px 18px; max-height: 560px; overflow: auto; font: 14px/1.6 Georgia, serif; }
+.olivia-ponto { border: 1px solid #e2ddcf; border-radius: 16px; padding: 14px 16px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
+.olivia-ponto.descartado { opacity: .55; background: #f4f2eb; }
+.olivia-ponto-topo { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
+.olivia-ponto-topo b { font: 700 15px/1.35 Manrope, sans-serif; color: #123528; }
+.olivia-ponto p { margin: 0; font-size: 14px; line-height: 1.5; }
+.olivia-ponto small { color: var(--color-text-secondary); font-size: 12.5px; }
+.olivia-seg { display: inline-flex; align-self: flex-start; margin-top: 6px; background: #ece8dc; border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.olivia-seg button { border: 0; background: transparent; padding: 7px 14px; border-radius: 999px; font: 700 13px Manrope, sans-serif; color: #4d5a52; cursor: pointer; }
+.olivia-seg button:hover { color: #123528; }
+.olivia-seg button.on { background: #123528; color: #fff; }
+.olivia-seg button:disabled { cursor: wait; }
+.olivia-passos { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.7; }
+.olivia-codigo { max-height: 420px; overflow: auto; background: #123528; color: #e6efe9; border-radius: 12px; padding: 14px; font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre; }

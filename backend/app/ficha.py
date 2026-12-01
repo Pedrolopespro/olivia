@@ -577,6 +577,13 @@ def _pedido_status(pid_ia):
 @router.post("/api/interacoes/{iid}/ia")
 def pedir_ia(request: Request, iid: uuid.UUID, body: dict = Body(default={}), u=Depends(usuario_atual)):
     with db.conn() as c:
+        r = enviar_ao_robo(c, iid, u, str(body.get("instrucao") or ""), ip_de(request))
+    return r
+
+
+def enviar_ao_robo(c, iid, u, instrucao="", ip=None):
+    """Grava o pedido de redação na pasta do robô (peças). Devolve {"ok"...} ou a resposta de erro."""
+    if True:
         x = c.execute("select i.*, p.versao_id, p.cliente_id, e.orgao, e.modalidade, e.numero, e.processo, e.uasg, e.objeto, e.sessao_em "
                       "from interacoes i join participacoes p on p.id=i.participacao_id join editais e on e.id=p.edital_id "
                       "where i.id=%s and i.excluido_em is null for update of i", (iid,)).fetchone()
@@ -596,7 +603,7 @@ def pedir_ia(request: Request, iid: uuid.UUID, body: dict = Body(default={}), u=
                  "rascunho_da_equipe": x["texto"]}
         pid_ia = str(uuid.uuid4())
         pedido = {"id": pid_ia, "tipo": PECA_TIPO[x["tipo"]], "job_id": job, "slug": str(iid), "ponto": ponto,
-                  "instrucao_extra": str(body.get("instrucao") or "")[:800],
+                  "instrucao_extra": instrucao[:800],
                   "edital": {"orgao": x["orgao"], "modalidade": x["modalidade"], "numero": x["numero"], "processo": x["processo"], "uasg": x["uasg"],
                              "objeto": x["objeto"], "sessao_em": x["sessao_em"].isoformat() if x["sessao_em"] else None, "lei_aplicavel": "14.133"},
                   "empresa": dict(empresa) if empresa else None, "pedido_por": u["nome"], "origem_sistema": "olivia",
@@ -608,7 +615,7 @@ def pedir_ia(request: Request, iid: uuid.UUID, body: dict = Body(default={}), u=
         os.chmod(tmp, 0o644)
         os.replace(tmp, os.path.join(PEDIDOS, pid_ia + ".json"))
         c.execute("update interacoes set ia_pedido_id=%s, ia_status='pedido' where id=%s", (pid_ia, iid))
-        db.historico(c, u["id"], "participacao", x["participacao_id"], "redacao_ia_pedida", depois={"tipo": x["tipo"]}, ip=ip_de(request))
+        db.historico(c, u["id"], "participacao", x["participacao_id"], "redacao_ia_pedida", depois={"tipo": x["tipo"]}, ip=ip)
     return {"ok": True, "aviso": "Pedido enviado ao robô. O rascunho costuma ficar pronto em 1 a 3 minutos."}
 
 

@@ -12,6 +12,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {Switch} from '@astryxdesign/core/Switch';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {BotaoLimao, Hero, ImagensSistema} from '../visual';
+import GoogleDocsConfig from './GoogleDocsConfig';
 import {api, type Usuario} from '../api';
 
 interface Linha extends Record<string, unknown> {
@@ -80,6 +81,7 @@ export default function Configuracoes({eu}: {eu: Usuario}) {
           />
         )}
       </Card>
+      <GoogleDocsConfig />
       <ImagensSistema />
       <Text type="supporting">Administrador gerencia usuários, caixa e cobranças. Operador acompanha editais, clientes e documentos.</Text>
 

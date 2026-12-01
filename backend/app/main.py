@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import acompanhamento, assistente, auth, imagens, resumo, interno, clientes, db, editais, ficha, financeiro, investidores
+from . import acompanhamento, assistente, auth, documentos, imagens, resumo, interno, clientes, db, editais, ficha, financeiro, investidores
 from .auth import exige_admin, ip_de, usuario_atual
 
 STATIC = os.environ.get("STATIC_DIR", "/app/static")
@@ -26,13 +26,14 @@ app.include_router(acompanhamento.router)  # E3: visão geral, agenda, kanban, r
 app.include_router(investidores.router)    # E4: investidores e aportes
 app.include_router(financeiro.router)      # E5: financeiro (só administrador)
 app.include_router(assistente.router)      # E6: Pergunte à Olivia (só consulta)
-app.include_router(resumo.router)          # resumo para decisão (painel + PDF curto)
+app.include_router(resumo.router)          # resumo para o cliente (página + PDF)
+app.include_router(documentos.router)      # documentos para o órgão no Google Docs
 app.include_router(imagens.router)         # F2: imagens (logos, fotos, capas)
 app.include_router(interno.router)         # E7: rotas só para o n8n (token + nunca pelo Caddy)
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
        "font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; "
-       "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+       "base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://docs.google.com")
 
 
 @app.middleware("http")
