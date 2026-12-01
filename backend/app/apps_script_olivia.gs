@@ -8,6 +8,10 @@
  * 3. Clique em "Implantar", autorize o acesso ao Google Drive e Documentos e copie o endereço que termina em /exec.
  * 4. Na Olivia: Configurações → Google Docs → cole o endereço e salve. A Olivia testa a conexão na hora.
  *
+ * Para ATUALIZAR este script depois: cole a versão nova, salve e vá em Implantar → Gerenciar implantações →
+ * lápis (editar) → Versão: "Nova versão" → Implantar. O endereço /exec continua o mesmo.
+ * Versão do script: 2
+ *
  * Segurança: a primeira chamada da Olivia registra uma chave secreta neste script; depois disso,
  * só quem tem essa chave consegue criar documentos. O script só cria pastas e documentos; não lê nem apaga nada.
  */
@@ -25,11 +29,20 @@ function doPost(e) {
     if (d.acao === 'ping') return resposta({ok: true, conta: Session.getEffectiveUser().getEmail()});
     if (d.acao !== 'criar') return resposta({ok: false, erro: 'ação desconhecida'});
 
+    // o mesmo pedido (chave) nunca vira dois documentos, mesmo se a resposta se perder no caminho
+    var chaveDoc = d.chave ? 'doc_' + String(d.chave).slice(0, 80) : null;
+    if (chaveDoc && props.getProperty(chaveDoc)) {
+      try {
+        var ja = DriveApp.getFileById(props.getProperty(chaveDoc));
+        if (!ja.isTrashed()) return resposta({ok: true, id: ja.getId(), url: ja.getUrl(), repetido: true});
+      } catch (x) { /* apagado: cria de novo */ }
+    }
     var pasta = garantirPastas(d.pastas || [PASTA_RAIZ_PADRAO], d.compartilhar_com || []);
     var doc = DocumentApp.create(String(d.titulo || 'Documento Olivia').slice(0, 200));
     montar(doc, d.documento || {});
     doc.saveAndClose();
     DriveApp.getFileById(doc.getId()).moveTo(pasta);
+    if (chaveDoc) props.setProperty(chaveDoc, doc.getId());
     return resposta({ok: true, id: doc.getId(), url: doc.getUrl()});
   } catch (err) {
     return resposta({ok: false, erro: String(err).slice(0, 300)});
@@ -56,6 +69,12 @@ function garantirPastas(nomes, emails) {
   return atual;
 }
 
+function romano(n) {
+  var v = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']], s = '';
+  v.forEach(function (p) { while (n >= p[0]) { s += p[1]; n -= p[0]; } });
+  return s;
+}
+
 function montar(doc, c) {
   var b = doc.getBody();
   b.setMarginTop(56).setMarginBottom(56).setMarginLeft(70).setMarginRight(56);
@@ -70,8 +89,8 @@ function montar(doc, c) {
     var p = b.appendParagraph(String(txt || ''));
     p.setAlignment(opc.alinhar || DocumentApp.HorizontalAlignment.JUSTIFY);
     p.setSpacingAfter(opc.depois === undefined ? 8 : opc.depois);
-    if (opc.recuo) p.setIndentFirstLine(opc.recuo);
-    if (opc.negrito) p.editAsText().setBold(true);
+    p.setIndentFirstLine(opc.recuo || 0);
+    if (String(txt || '').length) p.editAsText().setBold(!!opc.negrito);  // explícito: o Docs herda o negrito do parágrafo anterior
     if (opc.tamanho) p.editAsText().setFontSize(opc.tamanho);
     return p;
   }
@@ -90,6 +109,8 @@ function montar(doc, c) {
     (s.paragrafos || []).forEach(function (t) { par(t, {recuo: 36}); });
   });
   if ((c.pedidos || []).length) {
+    var jaTem = (c.secoes || []).some(function (s) { return /pedido/i.test(String(s.titulo || '')); });
+    if (!jaTem) par(romano((c.secoes || []).length + 1) + ' – Dos pedidos', {alinhar: E, negrito: true, depois: 6});
     (c.pedidos || []).forEach(function (t) { par(t, {recuo: 36, depois: 4}); });
     par('', {depois: 4});
   }
@@ -104,6 +125,7 @@ function montar(doc, c) {
     (c.notas_revisor || []).forEach(function (n) {
       var li = b.appendListItem(String(n));
       li.setGlyphType(DocumentApp.GlyphType.BULLET);
+      li.editAsText().setBold(false);
     });
   }
   // destaca o que a pessoa precisa completar

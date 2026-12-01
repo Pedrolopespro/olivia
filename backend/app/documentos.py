@@ -254,12 +254,28 @@ def docs_pendentes(request: Request):
                 continue
             edital = f"{x['modalidade'] or 'Edital'} {x['numero'] or ''} · {x['orgao'] or ''}".strip()[:90]
             out.append({"id": str(x["id"]), "script_url": g["url"], "payload": {
-                "token": g["token"], "acao": "criar", "compartilhar_com": g["compartilhar"],
+                "token": g["token"], "acao": "criar", "chave": str(x["id"]), "compartilhar_com": g["compartilhar"],
                 "pastas": ["Olivia · Documentos", x["cliente"], edital],
                 "titulo": f"{x['tipo']} · {x['numero'] or ''} · {x['cliente']} · rascunho {datetime.now(BRT).strftime('%d-%m %Hh%M')}",
                 "documento": _conteudo(c, x, peca)}})
             c.execute("update interacoes set gdoc_status='criando', gdoc_em=now() where id=%s", (x["id"],))
     return {"docs": out}
+
+
+@router.post("/interno/docs/processar")
+def docs_processar(request: Request):
+    """Chamado pelo n8n a cada minuto: a própria Olivia fala com o Apps Script (segue o redirecionamento do Google
+    e a chave secreta não passa pelo n8n)."""
+    _so_interno(request)
+    feitos = []
+    for item in docs_pendentes(request).get("docs", []):
+        try:
+            r = _chamar_script(item["script_url"], item["payload"], timeout=120)
+        except Exception as ex:
+            r = {"ok": False, "erro": f"sem resposta do script: {str(ex)[:150]}"}
+        _confirmar(uuid.UUID(item["id"]), r)
+        feitos.append({"id": item["id"], "ok": bool(r.get("ok"))})
+    return {"processados": feitos}
 
 
 @router.post("/interno/docs/confirmar")
@@ -269,7 +285,10 @@ def docs_confirmar(request: Request, body: dict = Body(...)):
         iid = uuid.UUID(str(body.get("id")))
     except ValueError:
         return _erro("id inválido")
-    r = body.get("resposta") or {}
+    return _confirmar(iid, body.get("resposta") or {})
+
+
+def _confirmar(iid, r):
     if isinstance(r, str):
         try:
             r = json.loads(r)
@@ -279,10 +298,14 @@ def docs_confirmar(request: Request, body: dict = Body(...)):
         x = c.execute("select * from interacoes where id=%s", (iid,)).fetchone()
         if not x:
             return _erro("interação não encontrada", 404)
-        url = str(r.get("url") or "")
-        if r.get("ok") and URL_DOC.match(url):
+        doc_id = str(r.get("id") or "")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{20,100}", doc_id):  # Document.getUrl() do Apps Script vem como .../open?id=
+            m = URL_DOC.match(str(r.get("url") or "")) or re.search(r"[?&]id=([A-Za-z0-9_-]{20,100})", str(r.get("url") or ""))
+            doc_id = m.group(1) if m else ""
+        url = f"https://docs.google.com/document/d/{doc_id}/edit" if doc_id else ""
+        if r.get("ok") and doc_id:
             c.execute("update interacoes set gdoc_status='ok', gdoc_id=%s, gdoc_url=%s, gdoc_erro=null, gdoc_em=now() where id=%s",
-                      (URL_DOC.match(url).group(1), url, iid))
+                      (doc_id, url, iid))
             db.historico(c, None, "participacao", x["participacao_id"], "google_doc_criado", origem="n8n", depois={"tipo": x["tipo"], "url": url})
         else:
             c.execute("update interacoes set gdoc_status='erro', gdoc_erro=%s where id=%s",
